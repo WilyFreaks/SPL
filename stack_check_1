@@ -146,12 +146,12 @@ index=_internal host=sh* sourcetype=scheduler (status="completed" OR status="suc
 | sort 0 - skipped_exec
 
 [Scheduled Search Detail]
-index=_internal host=sh* source=*scheduler.log sourcetype=scheduler SavedSplunker status!=delegated_* earliest=-7d@d latest=@d 
-| sort 0 app savedsearch_name _time
-| streamstats window=1 current=f reset_on_change=t last(scheduled_time) as prev_scheduled_time by app savedsearch_name
-| eval lag_time = dispatch_time - scheduled_time 
-| eval act_interval = scheduled_time - prev_scheduled_time
-| stats count as total_count count(eval(status="success")) as success_count count(eval(status="skipped")) as skipped_count count(eval(status="continued")) AS continued_count min(act_interval) as act_interval max(run_time) p90(run_time) p50(run_time) min(run_time) sum(run_time) max(lag_time) p90(lag_time) p50(lag_time) min(lag_time) earliest(lag_time) latest(lag_time) by host app savedsearch_name user 
+index=_internal host=sh* source=*scheduler.log sourcetype=scheduler SavedSplunker earliest=-7d@d latest=@d 
+| eval lag = dispatch_time - scheduled_time 
+| eval lag = if(status="delegated_remote_completion", null(), coalesce(lag, floor(_time - scheduled_time)))
+| eval lag_run_time = lag + run_time 
+| eval lag_run_time = if(status="delegated_remote_completion", _time - scheduled_time, lag_run_time) 
+| stats count(eval(status=="success" OR status=="skipped" OR status=="continued")) as total_count count(eval(status="success")) as success_count count(eval(status="skipped")) as skipped_count count(eval(status="continued")) AS continued_count max(run_time) p90(run_time) p50(run_time) avg(run_time) max(lag_run_time) p90(lag_run_time) p50(lag_run_time) avg(lag_run_time) max(lag) p90(lag) p50(lag) avg(lag) mode(lag) as skew_time earliest(lag) latest(lag) by app savedsearch_name user  
 | join type=left app savedsearch_name 
     [ rest splunk_server=local "/servicesNS/-/-/saved/searches/" search="is_scheduled=1" search="disabled=0" 
     | fields title, eai:acl.app, eai:acl.owner, cron_schedule, realtime_schedule durable.* dispatch.earliest_time, dispatch.latest_time, schedule_window, allow_skew, actions, schedule_priority, dispatch.ttl, auto_summarize action.summary_index
@@ -173,8 +173,19 @@ index=_internal host=sh* source=*scheduler.log sourcetype=scheduler SavedSplunke
 | addinfo 
 | eval period = info_max_time - info_min_time 
 | eval interval = if(isnull(interval), ceil(period / total_count / 60) * 60, interval) 
-| eval interval_fill = round(('max(run_time)' / interval) , 2) 
+| eval skew_time = if(isnull(allow_skew), 0, skew_time) 
+| foreach *(lag) 
+    [ eval "<<FIELD>>" = '<<FIELD>>' - skew_time ] 
+| foreach *(lag*_time) 
+    [ eval "<<FIELD>>" = '<<FIELD>>' - skew_time ] 
+| eval run_fill_max = round(('max(run_time)' / interval) , 2) 
+| eval run_fill_p90 = round(('p90(run_time)' / interval) , 2) 
+| eval run_fill_p50 = round(('p50(run_time)' / interval) , 2) 
+| eval lag_run_fill_max = round(('max(lag_run_time)' / interval) , 2) 
+| eval lag_run_fill_p90 = round(('p90(lag_run_time)' / interval) , 2) 
+| eval lag_run_fill_p50 = round(('p50(lag_run_time)' / interval) , 2) 
 | eval cron_run = case(cron_m="*", "run_every_1", isnotnull(cron_m_every), "run_every_".cron_m_every, isnum(cron_m_at), "run_at_".(cron_m_at - 0), 1=1, cron_m) 
 | eval cron_run = if(isnull(cron_run), if(interval >= 3600, "run_at_0", "run_every_".(interval/60)), cron_run) 
-| fields host app savedsearch_name user cron cron_run interval act_interval max(run_time) p90(run_time) p50(run_time) min(run_time) sum(run_time) interval_fill total_count success_count skipped_count continued_count max(lag_time) earliest(lag_time) latest(lag_time) dispatch_earliest_time dispatch_latest_time realtime_schedule schedule_priority schedule_window allow_skew workload_pool dispatch_ttl durable_* auto_summarize action_summary_index 
-| sort 0 - interval_fill
+| fields app savedsearch_name user cron cron_run interval skew_time total_count success_count skipped_count continued_count run_fill_max run_fill_p90 run_fill_p50 max(run_time) p90(run_time) p50(run_time) avg(run_time) lag_run_fill_max lag_run_fill_p90 lag_run_fill_p50 max(lag_run_time) p90(lag_run_time) p50(lag_run_time) avg(lag_run_time) max(lag) p90(lag) p50(lag) avg(lag) earliest(lag) latest(lag) dispatch_earliest_time dispatch_latest_time realtime_schedule schedule_priority schedule_window allow_skew workload_pool dispatch_ttl durable_* auto_summarize action_summary_index  
+| sort 0 - skipped_count 
+| eval savedsearch_name = if(match(savedsearch_name, "\\\x[0-9a-fA-F]{2}\\\x[0-9a-fA-F]{2}"), urldecode(replace(savedsearch_name, "\\\x", "%")), savedsearch_name)
