@@ -1,0 +1,2063 @@
+index=_audit TERM(action=search) TERM(info=completed) action=search info=completed earliest=-30d@d latest=@d NOT provenance IN (rest rest:jobs) 
+| rex "search='(?<search>[\S\s]+)('(, autojoin|, incomplete_bucket_maps=|, is_federated_search=|\]\[n\/a\])|'\]$)" 
+| eval index_work=search 
+| eval index_work=replace( index_work, "\"[^\"]*\"(*SKIP)(*F)|\x60{3}[\s\S]*?\x60{3}", " " ) 
+| eval index_work=replace( index_work, "\"[^\"]*\"(*SKIP)(*F)|/\*[\s\S]*?\*/", " " ) 
+| eval index_work=replace( index_work, "\"[^\"]*\"(*SKIP)(*F)|//[^\r\n]*", " " ) 
+| eval index_work=replace( index_work, "(?i)(?:^|\|)\s*eval\b(?:[^|\"]|\"[^\"]*\")*", " " ) 
+| eval index_positive_work=index_work 
+| eval index_positive_work=replace( index_positive_work, "(?i)\"[^\"]*\"(*SKIP)(*F)|\bNOT\s*\([^()]*\)", " " ) 
+| eval index_positive_work=replace( index_positive_work, "(?i)\"[^\"]*\"(*SKIP)(*F)|(?:\bNOT\s+index\s+IN|\bindex\s+NOT\s+IN)\s*\([^)]*\)", " " ) 
+| eval index_positive_work=replace( index_positive_work, "(?i)\"[^\"]*\"(*SKIP)(*F)|\bNOT\s+index\s*=\s*(?:\"[^\"]*\"|\x60[^\x60]*\x60|[A-Za-z0-9_.*:\-]+)", " " ) 
+| eval index_positive_work=replace( index_positive_work, "(?i)\"[^\"]*\"(*SKIP)(*F)|\bindex\s*!=\s*(?:\"[^\"]*\"|\x60[^\x60]*\x60|[A-Za-z0-9_.*:\-]+)", " " ) 
+| rex field=index_positive_work max_match=0 "(?i)\"[^\"]*\"(*SKIP)(*F)|\bindex\s*=\s*\"?(?<index_positive_eq>[A-Za-z0-9_.*:\-]+)\"?" 
+| rex field=index_positive_work max_match=0 "(?i)\"[^\"]*\"(*SKIP)(*F)|\bindex\s*=\s*\x60(?<index_positive_eq_macro>[A-Za-z0-9_-]+)(?:\([^\x60]*\))?\x60" 
+| rex field=index_positive_work max_match=0 "(?i)\"[^\"]*\"(*SKIP)(*F)|\bindex\s+IN\s*\((?<index_positive_in_work>[^)]*)\)" 
+| eval index_positive_in_work=mvjoin( index_positive_in_work, "," ) 
+| rex field=index_positive_in_work max_match=0 "(?:^|,)\s*\"?(?<index_positive_in>[A-Za-z0-9_.*:\-]+)\"?\s*(?=,|$)" 
+| rex field=index_positive_in_work max_match=0 "(?:^|,)\s*\x60(?<index_positive_in_macro>[A-Za-z0-9_-]+)(?:\([^\x60]*\))?\x60\s*(?=,|$)" 
+| rex field=index_positive_work max_match=0 "\"[^\"]*\"(*SKIP)(*F)|\|\s*(?-i:from)\s+\"?(?!(?i:datamodel):)(?<index_positive_from>[A-Za-z0-9_.*:\-]+)\"?" 
+| rex field=index_positive_work max_match=0 "\"[^\"]*\"(*SKIP)(*F)|\|\s*(?-i:from)\s+\x60(?<index_positive_from_macro>[A-Za-z0-9_-]+)(?:\([^\x60]*\))?\x60" 
+| eval referenced_indexes=mvdedup( mvsort( mvappend( index_positive_eq, index_positive_in, index_positive_from ) ) ) 
+| eval referenced_index_macros=mvdedup( mvsort( mvappend( index_positive_eq_macro, index_positive_in_macro, index_positive_from_macro ) ) ) 
+| eval referenced_indexes=mvjoin( referenced_indexes, printf("%c",10) ) 
+| eval referenced_index_macros=mvjoin( referenced_index_macros, printf("%c",10) ) 
+| fields - index_work index_positive_work index_negative_group_work index_negative_group index_negative_group_macro index_negative_not index_negative_not_macro index_negative_ne index_negative_ne_macro index_negative_in_work index_negative_in index_negative_in_macro index_positive_eq index_positive_eq_macro index_positive_in_work index_positive_in index_positive_in_macro index_positive_from index_positive_from_macro 
+| eval sourcetype_work=search 
+| eval sourcetype_work=replace( sourcetype_work, "\"[^\"]*\"(*SKIP)(*F)|\x60{3}[\s\S]*?\x60{3}", " " ) 
+| eval sourcetype_work=replace( sourcetype_work, "\"[^\"]*\"(*SKIP)(*F)|/\*[\s\S]*?\*/", " " ) 
+| eval sourcetype_work=replace( sourcetype_work, "\"[^\"]*\"(*SKIP)(*F)|//[^\r\n]*", " " ) 
+| eval sourcetype_work=replace( sourcetype_work, "(?i)(?:^|\|)\s*eval\b(?:[^|\"]|\"[^\"]*\")*", " " ) 
+| eval sourcetype_work=replace( sourcetype_work, "(?i)\"[^\"]*\"(*SKIP)(*F)|(\bsourcetype\s*(?:!=|=)\s*)CASE\(([A-Za-z0-9_.*:\-]+)\)", "\1\2" ) 
+| eval sourcetype_positive_work=sourcetype_work 
+| eval sourcetype_positive_work=replace( sourcetype_positive_work, "(?i)\"[^\"]*\"(*SKIP)(*F)|\bNOT\s*\([^()]*\)", " " ) 
+| eval sourcetype_positive_work=replace( sourcetype_positive_work, "(?i)\"[^\"]*\"(*SKIP)(*F)|(?:\bNOT\s+sourcetype\s+IN|\bsourcetype\s+NOT\s+IN)\s*\([^)]*\)", " " ) 
+| eval sourcetype_positive_work=replace( sourcetype_positive_work, "(?i)\"[^\"]*\"(*SKIP)(*F)|\bNOT\s+sourcetype\s*=\s*(?:\"[^\"]*\"|\x60[^\x60]*\x60|[A-Za-z0-9_.*:\-]+)", " " ) 
+| eval sourcetype_positive_work=replace( sourcetype_positive_work, "(?i)\"[^\"]*\"(*SKIP)(*F)|\bsourcetype\s*!=\s*(?:\"[^\"]*\"|\x60[^\x60]*\x60|[A-Za-z0-9_.*:\-]+)", " " ) 
+| rex field=sourcetype_positive_work max_match=0 "(?i)\"[^\"]*\"(*SKIP)(*F)|\bsourcetype\s*=\s*\"?(?<sourcetype_positive_eq>[A-Za-z0-9_.*:\-]+)\"?" 
+| rex field=sourcetype_positive_work max_match=0 "(?i)\"[^\"]*\"(*SKIP)(*F)|\bsourcetype\s*=\s*\x60(?<sourcetype_positive_eq_macro>[A-Za-z0-9_-]+)(?:\([^\x60]*\))?\x60" 
+| rex field=sourcetype_positive_work max_match=0 "(?i)\"[^\"]*\"(*SKIP)(*F)|\bsourcetype\s+IN\s*\((?<sourcetype_positive_in_work>[^)]*)\)" 
+| eval sourcetype_positive_in_work=mvjoin( sourcetype_positive_in_work, "," ) 
+| rex field=sourcetype_positive_in_work max_match=0 "(?:^|,)\s*\"?(?<sourcetype_positive_in>[A-Za-z0-9_.*:\-]+)\"?\s*(?=,|$)" 
+| rex field=sourcetype_positive_in_work max_match=0 "(?:^|,)\s*\x60(?<sourcetype_positive_in_macro>[A-Za-z0-9_-]+)(?:\([^\x60]*\))?\x60\s*(?=,|$)" 
+| eval referenced_sourcetypes=mvdedup( mvsort( mvappend( sourcetype_positive_eq, sourcetype_positive_in ) ) ) 
+| eval referenced_sourcetype_macros=mvdedup( mvsort( mvappend( sourcetype_positive_eq_macro, sourcetype_positive_in_macro ) ) ) 
+| rex max_match=0 "\"[^\"]*\"(*SKIP)(*F)|sourcetype_count__(?<scanned_sourcetypes>[.\w:-]+)=(?<scanned_sourcetype_counts>\d+)" 
+| eval scanned_sourcetypes=mvzip( scanned_sourcetypes, scanned_sourcetype_counts, "=" ) 
+| eval referenced_sourcetypes=mvjoin( referenced_sourcetypes, printf("%c",10) ) 
+| eval referenced_sourcetype_macros=mvjoin( referenced_sourcetype_macros, printf("%c",10) ) 
+| eval scanned_sourcetypes=mvjoin( scanned_sourcetypes, printf("%c",10) ) 
+| fields - sourcetype_work sourcetype_positive_work sourcetype_negative_group_work sourcetype_negative_group sourcetype_negative_group_macro sourcetype_negative_not sourcetype_negative_not_macro sourcetype_negative_ne sourcetype_negative_ne_macro sourcetype_negative_in_work sourcetype_negative_in sourcetype_negative_in_macro sourcetype_positive_eq sourcetype_positive_eq_macro sourcetype_positive_in_work sourcetype_positive_in sourcetype_positive_in_macro scanned_sourcetype_counts 
+| eval eventtype_work=search 
+| eval eventtype_work=replace( eventtype_work, "\x22[^\x22]*\x22(*SKIP)(*F)|\x60{3}[\s\S]*?\x60{3}", " " ) 
+| eval eventtype_work=replace( eventtype_work, "\x22[^\x22]*\x22(*SKIP)(*F)|/\*[\s\S]*?\*/", " " ) 
+| eval eventtype_work=replace( eventtype_work, "\x22[^\x22]*\x22(*SKIP)(*F)|//[^\r\n]*", " " ) 
+| eval eventtype_work=replace( eventtype_work, "(?i)(?:^|\|)\s*eval\b(?:[^|\"]|\"[^\"]*\")*", " " ) 
+| eval eventtype_positive_work=eventtype_work 
+| eval eventtype_positive_work=replace( eventtype_positive_work, "(?i)\x22[^\x22]*\x22(*SKIP)(*F)|\bNOT\s*\([^()]*\)", " " ) 
+| eval eventtype_positive_work=replace( eventtype_positive_work, "(?i)\x22[^\x22]*\x22(*SKIP)(*F)|(?:\bNOT\s+eventtype\s+IN|\beventtype\s+NOT\s+IN)\s*\([^)]*\)", " " ) 
+| eval eventtype_positive_work=replace( eventtype_positive_work, "(?i)\x22[^\x22]*\x22(*SKIP)(*F)|\bNOT\s+eventtype\s*=\s*(?:\"[^\"]*\"|\x60[^\x60]*\x60|[A-Za-z0-9_.*:\-]+)", " " ) 
+| eval eventtype_positive_work=replace( eventtype_positive_work, "(?i)\x22[^\x22]*\x22(*SKIP)(*F)|\beventtype\s*!=\s*(?:\"[^\"]*\"|\x60[^\x60]*\x60|[A-Za-z0-9_.*:\-]+)", " " ) 
+| rex field=eventtype_positive_work max_match=0 "(?i)\x22[^\x22]*\x22(*SKIP)(*F)|\beventtype\s*=\s*\"?(?<eventtype_positive_eq> 
+    [ A-Za-z0-9_.*:\-]+)\"?" 
+| rex field=eventtype_positive_work max_match=0 "(?i)\x22 
+    [ ^\x22]*\x22(*SKIP)(*F) 
+| \beventtype\s*=\s*\x60(?<eventtype_positive_eq_macro> 
+    [ A-Za-z0-9_-]+)(?:\( 
+    [ ^\x60]*\))?\x60" 
+| rex field=eventtype_positive_work max_match=0 "(?i)\x22 
+    [ ^\x22]*\x22(*SKIP)(*F) 
+| \beventtype\s+IN\s*\((?<eventtype_positive_in_work> 
+    [ ^)]*)\)" 
+| eval eventtype_positive_in_work=mvjoin( eventtype_positive_in_work, "," ) 
+| rex field=eventtype_positive_in_work max_match=0 "(?:^ 
+| ,)\s*\"?(?<eventtype_positive_in> 
+    [ A-Za-z0-9_.*:\-]+)\"?\s*(?=, 
+| $)" 
+| rex field=eventtype_positive_in_work max_match=0 "(?:^ 
+| ,)\s*\x60(?<eventtype_positive_in_macro> 
+    [ A-Za-z0-9_-]+)(?:\( 
+    [ ^\x60]*\))?\x60\s*(?=, 
+| $)" 
+| eval referenced_eventtypes=mvdedup( mvsort( mvappend( eventtype_positive_eq, eventtype_positive_in ) ) ) 
+| eval referenced_eventtype_macros=mvdedup( mvsort( mvappend( eventtype_positive_eq_macro, eventtype_positive_in_macro ) ) ) 
+| eval referenced_eventtypes=mvjoin( referenced_eventtypes, printf("%c",10) ) 
+| eval referenced_eventtype_macros=mvjoin( referenced_eventtype_macros, printf("%c",10) ) 
+| fields - eventtype_work eventtype_positive_work eventtype_negative_group_work eventtype_negative_group eventtype_negative_group_macro eventtype_negative_not eventtype_negative_not_macro eventtype_negative_ne eventtype_negative_ne_macro eventtype_negative_in_work eventtype_negative_in eventtype_negative_in_macro eventtype_positive_eq eventtype_positive_eq_macro eventtype_positive_in_work eventtype_positive_in eventtype_positive_in_macro 
+| eval datamodel_work=search 
+| eval datamodel_work=replace( datamodel_work, "\x22 
+    [ ^\x22]*\x22(*SKIP)(*F) 
+| \x60{3} 
+    [ \s\S]*?\x60{3}", " " ) 
+| eval datamodel_work=replace( datamodel_work, "\x22 
+    [ ^\x22]*\x22(*SKIP)(*F) 
+| /\* 
+    [ \s\S]*?\*/", " " ) 
+| eval datamodel_work=replace( datamodel_work, "\x22 
+    [ ^\x22]*\x22(*SKIP)(*F) 
+| // 
+    [ ^\r\n]*", " " ) 
+| eval datamodel_work=replace( datamodel_work, "(?i)(?:^ 
+| \ 
+| )\s*eval\b(?: 
+    [ ^ 
+    | \"] 
+| \" 
+    [ ^\"]*\")*", " " ) 
+| rex field=datamodel_work max_match=0 "(?i)\x22 
+    [ ^\x22]*\x22(*SKIP)(*F) 
+| \bFROM\s+datamodel\s*=\s*\"?(?<datamodel_tstats> 
+    [ A-Za-z0-9_-]+)(?:\. 
+    [ A-Za-z0-9_.:-]+)?\"?" 
+| rex field=datamodel_work max_match=0 "(?i)\x22 
+    [ ^\x22]*\x22(*SKIP)(*F) 
+| \bFROM\s+datamodel\s*=\s*\x60(?<datamodel_tstats_macro> 
+    [ A-Za-z0-9_-]+)(?:\( 
+    [ ^\x60]*\))?\x60(?:\. 
+    [ A-Za-z0-9_.:-]+)?" 
+| rex field=datamodel_work max_match=0 "\x22 
+    [ ^\x22]*\x22(*SKIP)(*F) 
+| \ 
+| \s*(?-i:from)\s+datamodel:\"?(?<datamodel_from> 
+    [ A-Za-z0-9_-]+)(?:\. 
+    [ A-Za-z0-9_.:-]+)?\"?" 
+| rex field=datamodel_work max_match=0 "\x22 
+    [ ^\x22]*\x22(*SKIP)(*F) 
+| \ 
+| \s*(?-i:from)\s+datamodel:\x60(?<datamodel_from_macro> 
+    [ A-Za-z0-9_-]+)(?:\( 
+    [ ^\x60]*\))?\x60(?:\. 
+    [ A-Za-z0-9_.:-]+)?" 
+| rex field=datamodel_work max_match=0 "(?i)\x22 
+    [ ^\x22]*\x22(*SKIP)(*F) 
+| \ 
+| \s*datamodel\s+\"?(?<datamodel_command> 
+    [ A-Za-z0-9_-]+)\"?(?:\s+ 
+    [ A-Za-z0-9_.:-]+)?" 
+| rex field=datamodel_work max_match=0 "(?i)\x22 
+    [ ^\x22]*\x22(*SKIP)(*F) 
+| \ 
+| \s*datamodel\s+\x60(?<datamodel_command_macro> 
+    [ A-Za-z0-9_-]+)(?:\( 
+    [ ^\x60]*\))?\x60(?:\s+ 
+    [ A-Za-z0-9_.:-]+)?" 
+| eval referenced_datamodels=mvdedup( mvsort( mvappend( datamodel_tstats, datamodel_from, datamodel_command ) ) ) 
+| eval referenced_datamodel_macros=mvdedup( mvsort( mvappend( datamodel_tstats_macro, datamodel_from_macro, datamodel_command_macro ) ) ) 
+| eval referenced_datamodels=mvjoin( referenced_datamodels, printf("%c",10) ) 
+| eval referenced_datamodel_macros=mvjoin( referenced_datamodel_macros, printf("%c",10) ) 
+| fields - datamodel_work datamodel_tstats datamodel_tstats_macro datamodel_from datamodel_from_macro datamodel_command datamodel_command_macro 
+| eval macro_work=search 
+| eval macro_work=replace( macro_work, "\x22 
+    [ ^\x22]*\x22(*SKIP)(*F) 
+| \x60{3} 
+    [ \s\S]*?\x60{3}", " " ) 
+| eval macro_work=replace( macro_work, "\x22 
+    [ ^\x22]*\x22(*SKIP)(*F) 
+| /\* 
+    [ \s\S]*?\*/", " " ) 
+| eval macro_work=replace( macro_work, "\x22 
+    [ ^\x22]*\x22(*SKIP)(*F) 
+| // 
+    [ ^\r\n]*", " " ) 
+| eval macro_work=replace( macro_work, "(?i)(?:^ 
+| \ 
+| )\s*eval\b(?: 
+    [ ^ 
+    | \"] 
+| \" 
+    [ ^\"]*\")*", " " ) 
+| eval macro_work=replace( macro_work, "(?i)\x22 
+    [ ^\x22]*\x22(*SKIP)(*F) 
+| \bindex\s*(?:= 
+| !=)\s*\x60 
+    [ A-Za-z0-9_-]+(?:\( 
+    [ ^\x60]*\))?\x60", " " ) 
+| eval macro_work=replace( macro_work, "(?i)\x22 
+    [ ^\x22]*\x22(*SKIP)(*F) 
+| \b(?:NOT\s+)?index\s+IN\s*\( 
+    [ ^)]*\x60 
+    [ A-Za-z0-9_-]+(?:\( 
+    [ ^\x60]*\))?\x60 
+    [ ^)]*\)", " " ) 
+| eval macro_work=replace( macro_work, "\x22 
+    [ ^\x22]*\x22(*SKIP)(*F) 
+| \ 
+| \s*(?-i:from)\s+\x60 
+    [ A-Za-z0-9_-]+(?:\( 
+    [ ^\x60]*\))?\x60", " " ) 
+| eval macro_work=replace( macro_work, "(?i)\x22 
+    [ ^\x22]*\x22(*SKIP)(*F) 
+| \bsourcetype\s*(?:= 
+| !=)\s*\x60 
+    [ A-Za-z0-9_-]+(?:\( 
+    [ ^\x60]*\))?\x60", " " ) 
+| eval macro_work=replace( macro_work, "(?i)\x22 
+    [ ^\x22]*\x22(*SKIP)(*F) 
+| \b(?:NOT\s+)?sourcetype\s+IN\s*\( 
+    [ ^)]*\x60 
+    [ A-Za-z0-9_-]+(?:\( 
+    [ ^\x60]*\))?\x60 
+    [ ^)]*\)", " " ) 
+| eval macro_work=replace( macro_work, "(?i)\x22 
+    [ ^\x22]*\x22(*SKIP)(*F) 
+| \beventtype\s*(?:= 
+| !=)\s*\x60 
+    [ A-Za-z0-9_-]+(?:\( 
+    [ ^\x60]*\))?\x60", " " ) 
+| eval macro_work=replace( macro_work, "(?i)\x22 
+    [ ^\x22]*\x22(*SKIP)(*F) 
+| \b(?:NOT\s+)?eventtype\s+IN\s*\( 
+    [ ^)]*\x60 
+    [ A-Za-z0-9_-]+(?:\( 
+    [ ^\x60]*\))?\x60 
+    [ ^)]*\)", " " ) 
+| eval macro_work=replace( macro_work, "(?i)\x22 
+    [ ^\x22]*\x22(*SKIP)(*F) 
+| \bFROM\s+datamodel\s*=\s*\x60 
+    [ A-Za-z0-9_-]+(?:\( 
+    [ ^\x60]*\))?\x60(?:\. 
+    [ A-Za-z0-9_.:-]+)?", " " ) 
+| eval macro_work=replace( macro_work, "\x22 
+    [ ^\x22]*\x22(*SKIP)(*F) 
+| \ 
+| \s*(?-i:from)\s+datamodel:\x60 
+    [ A-Za-z0-9_-]+(?:\( 
+    [ ^\x60]*\))?\x60(?:\. 
+    [ A-Za-z0-9_.:-]+)?", " " ) 
+| eval macro_work=replace( macro_work, "(?i)\x22 
+    [ ^\x22]*\x22(*SKIP)(*F) 
+| \ 
+| \s*datamodel\s+\x60 
+    [ A-Za-z0-9_-]+(?:\( 
+    [ ^\x60]*\))?\x60(?:\s+ 
+    [ A-Za-z0-9_.:-]+)?", " " ) 
+| rex field=macro_work max_match=0 "\x22 
+    [ ^\x22]*\x22(*SKIP)(*F) 
+| \x60(?<macro_reference> 
+    [ A-Za-z0-9_-]+)(?:\( 
+    [ ^\x60]*\))?\x60" 
+| eval referenced_macros=mvdedup( mvsort( macro_reference ) ) 
+| eval referenced_macros=mvjoin( referenced_macros, printf("%c",10) ) 
+| fields - macro_work macro_reference 
+| eval dsi_cmd_spl=coalesce(search,"") 
+| eval dsi_head=replace(dsi_cmd_spl,"(?s)^\s*(?:\x60{3}(?: 
+    [ ^\x60]++ 
+| \x60(?!\x60{2}))*+\x60{3}\s*)+","") 
+| rex field=dsi_head "^\s*(?<dsi_first> 
+    [ A-Za-z_] 
+    [ A-Za-z0-9_-]*)" 
+| eval dsi_generators=split("search,tstats,mstats,from,inputlookup,inputcsv,makeresults,metadata,dbinspect,rest,datamodel,pivot,eventcount,gentimes,mcatalog,msearch,typeahead,walklex,loadjob,savedsearch",",") 
+| eval dsi_start=case( len(trim(dsi_head))=0,null(), match(dsi_head,"^\s*\x7c\s*\x60(?!\x60)"),"search", match(dsi_head,"^\s*\x7c"),null(), isnotnull(mvfind(dsi_generators,"^".lower(dsi_first)."$")),lower(dsi_first), true(),"search" ) 
+| rex field=dsi_cmd_spl max_match=0 "(?s)\x60{3}(?: 
+    [ ^\x60]++ 
+| \x60(?!\x60{2}))*+\x60{3}(*SKIP)(*F) 
+| \x22(?: 
+    [ ^\x22\x5c]++ 
+| \x5c.)*+\x22(*SKIP)(*F) 
+| \x27(?: 
+    [ ^\x27\x5c]++ 
+| \x5c.)*+\x27(*SKIP)(*F) 
+| \x60 
+    [ ^\x60]*+\x60(*SKIP)(*F) 
+| (?<dsi_tokens>\ 
+    [ \s*\x60 
+        [ ^\x60]*+\x60 
+    | \ 
+        [ \s* 
+            [ A-Za-z_] 
+            [ A-Za-z0-9_-]* 
+        | \ 
+            [| \] 
+        | \x7c\s* 
+            [ A-Za-z_] 
+            [ A-Za-z0-9_-]*)" 
+        | eval dsi_lines=coalesce(dsi_start,"") 
+        | eval dsi_depth=0, dsi_pos=0, command_depth_exceeded=0 
+        | eval dsi_tokens=mvappend(dsi_tokens,"__DSI_IGNORE__") 
+        | foreach mode=multivalue dsi_tokens 
+            [ eval dsi_token=mvindex(dsi_tokens,dsi_pos), dsi_type=substr(dsi_token,1,1), dsi_word=replace(substr(dsi_token,2),"^\s+ 
+            | \s+$",""), dsi_depth=case( dsi_type=" 
+                [ ",dsi_depth+1, dsi_type="]",max(0,dsi_depth-1), true(),dsi_depth ), command_depth_exceeded=if( dsi_depth>3,1,command_depth_exceeded ), dsi_cmd=case( dsi_type=" 
+            | ",lower(dsi_word), dsi_type=" 
+                [ " AND len(dsi_word)>0, if(isnotnull(mvfind(dsi_generators, "^".lower(dsi_word)."$")), lower(dsi_word),"search"), true(),null() ), dsi_level=min(dsi_depth,3), dsi_formatted=if( isnull(dsi_cmd),null(), substr(" 
+                    [ 
+                        [ 
+                            [ ",1,dsi_level) . dsi_cmd . substr("]]]",1,dsi_level) ), dsi_lines=if( isnull(dsi_formatted),dsi_lines, dsi_lines . if(len(dsi_lines)>0,printf("%c",10),"") . dsi_formatted ), dsi_pos=dsi_pos+1 ] 
+            | eval command_list=if(len(dsi_lines)>0,dsi_lines,null()) 
+            | eval first_command=replace( mvindex(split(command_list,printf("%c",10)),0), "^\ 
+                [ + 
+                | \]+$","" ) 
+            | fields - dsi_cmd_spl dsi_head dsi_first dsi_generators dsi_start dsi_tokens dsi_lines dsi_depth dsi_pos dsi_token dsi_type dsi_word dsi_cmd dsi_level dsi_formatted 
+            | eval search_et = if(search_et="N/A", 0, search_et) 
+            | eval search_lookback_period = exec_time - search_et 
+            | rex field=scanned_sourcetypes max_match=0 "(?m)^(?<scanned_sourcetypes> 
+                [ ^=]+)=\d+" 
+            | eval scanned_sourcetypes=mvjoin(mvdedup(mvsort(scanned_sourcetypes)), printf("%c",10)) 
+            | eval scanned_sourcetypes = coalesce(scanned_sourcetypes, "") 
+            | eval referenced_indexes = coalesce(referenced_indexes, "") 
+            | eval excluded_indexes = coalesce(excluded_indexes, "") 
+            | eval referenced_index_macros = coalesce(referenced_index_macros, "") 
+            | eval excluded_index_macros = coalesce(excluded_index_macros, "") 
+            | eval referenced_sourcetypes = coalesce(referenced_sourcetypes, "") 
+            | eval excluded_sourcetypes = coalesce(excluded_sourcetypes, "") 
+            | eval referenced_sourcetype_macros = coalesce(referenced_sourcetype_macros, "") 
+            | eval excluded_sourcetype_macros = coalesce(excluded_sourcetype_macros, "") 
+            | eval referenced_eventtypes = coalesce(referenced_eventtypes, "") 
+            | eval referenced_eventtype_macros = coalesce(referenced_eventtype_macros, "") 
+            | eval referenced_datamodels = coalesce(referenced_datamodels, "") 
+            | eval referenced_datamodel_macros = coalesce(referenced_datamodel_macros, "") 
+            | eval referenced_macros = coalesce(referenced_macros, "") 
+            | eval search_lookback_category=case( search_lookback_period<0, "0.Unknown", search_lookback_period<=86400, "1.0-1", search_lookback_period<=7*86400, "2.2-7", search_lookback_period<=14*86400, "3.8-14", search_lookback_period<=31*86400, "4.15-31", search_lookback_period<=90*86400, "5.32-90", search_lookback_period<=180*86400, "6.91-180", search_lookback_period<=365*86400, "7.181-365", search_lookback_period>365*86400, "8.365+", true(), "0.Unknown" ) 
+            | fields provenance savedsearch_name app search command_list first_command total_run_time scanned_sourcetypes scan_count bytes_read search_lookback_period search_lookback_category searched_buckets invocations_command_search_index_* referenced_* excluded_* 
+            | rename invocations_command_search_index_* as * 
+            | eval day_type = if(in(strftime(_time,"%a"), "Sat", "Sun"), "weekend", "weekday") 
+            | stats count as search_count count(eval(day_type="weekday")) as weekday_search_count count(eval(day_type="weekend")) as weekend_search_count sum(total_run_time) sum(scan_count) sum(bytes_read) sum(search_lookback_period) sum(searched_buckets) sum(bucketcache_hit) sum(bucketcache_miss) by provenance savedsearch_name app command_list first_command search_lookback_category scanned_sourcetypes referenced_indexes excluded_indexes referenced_index_macros excluded_index_macros referenced_sourcetypes excluded_sourcetypes referenced_sourcetype_macros excluded_sourcetype_macros referenced_eventtypes referenced_eventtype_macros referenced_datamodels referenced_datamodel_macros referenced_macros 
+            | streamstats count as object_macro_event_id 
+            | eval object_macro_work=if( isnull(referenced_index_macros) OR len(trim(referenced_index_macros))=0, "__DSI_NO_OBJECT_MACRO__", referenced_index_macros ) 
+            | eval object_macro_work=split( object_macro_work, printf("%c",10) ) 
+            | mvexpand object_macro_work 
+            | join type=left object_macro_work 
+                [| rest /servicesNS/-/-/admin/macros splunk_server=* count=0 
+                | rename title as object_macro_work 
+                | eval object_macro_definition=trim(definition) 
+                | eval object_macro_definition_valid=case( match( "referenced_index_macros", "(^ 
+                | _)index_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), match( "referenced_index_macros", "(^ 
+                | _)sourcetype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "referenced_index_macros", "(^ 
+                | _)eventtype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "referenced_index_macros", "(^ 
+                | _)datamodel_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), true(), 0 ) 
+                | where object_macro_definition_valid=1 
+                | eval object_macro_definition=replace( object_macro_definition, "(?i)\s+OR\s+", "," ) 
+                | eval object_macro_definition=replace( object_macro_definition, "\s*,\s*", "," ) 
+                | eval object_macro_definition=split( object_macro_definition, "," ) 
+                | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+                | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+                | eval object_macro_definition=mvdedup( mvsort( object_macro_definition ) ) 
+                | fields object_macro_work object_macro_definition ] 
+            | eval object_macro_definition=split( object_macro_definition, printf("%c",10) ) 
+            | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+            | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+            | eval object_macro_reference=if( object_macro_work="__DSI_NO_OBJECT_MACRO__", null(), object_macro_work ) 
+            | eval object_macro_definition=mvappend( referenced_index_macros_def, object_macro_definition ) 
+            | eventstats values(object_macro_reference) as object_macro_references values(object_macro_definition) as object_macro_definitions by object_macro_event_id 
+            | dedup object_macro_event_id 
+            | eval referenced_index_macros=mvdedup( mvsort( object_macro_references ) ) 
+            | eval referenced_index_macros_def=mvdedup( mvsort( object_macro_definitions ) ) 
+            | eval referenced_index_macros=mvjoin( referenced_index_macros, printf("%c",10) ) 
+            | eval referenced_index_macros_def=mvjoin( referenced_index_macros_def, printf("%c",10) ) 
+            | fields - object_macro_event_id object_macro_work object_macro_reference object_macro_references object_macro_definition object_macro_definitions 
+            | streamstats count as object_macro_event_id 
+            | eval object_macro_work=if( isnull(excluded_index_macros) OR len(trim(excluded_index_macros))=0, "__DSI_NO_OBJECT_MACRO__", excluded_index_macros ) 
+            | eval object_macro_work=split( object_macro_work, printf("%c",10) ) 
+            | mvexpand object_macro_work 
+            | join type=left object_macro_work 
+                [| rest /servicesNS/-/-/admin/macros splunk_server=* count=0 
+                | rename title as object_macro_work 
+                | eval object_macro_definition=trim(definition) 
+                | eval object_macro_definition_valid=case( match( "excluded_index_macros", "(^ 
+                | _)index_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), match( "excluded_index_macros", "(^ 
+                | _)sourcetype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "excluded_index_macros", "(^ 
+                | _)eventtype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "excluded_index_macros", "(^ 
+                | _)datamodel_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), true(), 0 ) 
+                | where object_macro_definition_valid=1 
+                | eval object_macro_definition=replace( object_macro_definition, "(?i)\s+OR\s+", "," ) 
+                | eval object_macro_definition=replace( object_macro_definition, "\s*,\s*", "," ) 
+                | eval object_macro_definition=split( object_macro_definition, "," ) 
+                | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+                | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+                | eval object_macro_definition=mvdedup( mvsort( object_macro_definition ) ) 
+                | fields object_macro_work object_macro_definition ] 
+            | eval object_macro_definition=split( object_macro_definition, printf("%c",10) ) 
+            | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+            | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+            | eval object_macro_reference=if( object_macro_work="__DSI_NO_OBJECT_MACRO__", null(), object_macro_work ) 
+            | eval object_macro_definition=mvappend( excluded_index_macros_def, object_macro_definition ) 
+            | eventstats values(object_macro_reference) as object_macro_references values(object_macro_definition) as object_macro_definitions by object_macro_event_id 
+            | dedup object_macro_event_id 
+            | eval excluded_index_macros=mvdedup( mvsort( object_macro_references ) ) 
+            | eval excluded_index_macros_def=mvdedup( mvsort( object_macro_definitions ) ) 
+            | eval excluded_index_macros=mvjoin( excluded_index_macros, printf("%c",10) ) 
+            | eval excluded_index_macros_def=mvjoin( excluded_index_macros_def, printf("%c",10) ) 
+            | fields - object_macro_event_id object_macro_work object_macro_reference object_macro_references object_macro_definition object_macro_definitions 
+            | streamstats count as object_macro_event_id 
+            | eval object_macro_work=if( isnull(referenced_sourcetype_macros) OR len(trim(referenced_sourcetype_macros))=0, "__DSI_NO_OBJECT_MACRO__", referenced_sourcetype_macros ) 
+            | eval object_macro_work=split( object_macro_work, printf("%c",10) ) 
+            | mvexpand object_macro_work 
+            | join type=left object_macro_work 
+                [| rest /servicesNS/-/-/admin/macros splunk_server=* count=0 
+                | rename title as object_macro_work 
+                | eval object_macro_definition=trim(definition) 
+                | eval object_macro_definition_valid=case( match( "referenced_sourcetype_macros", "(^ 
+                | _)index_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), match( "referenced_sourcetype_macros", "(^ 
+                | _)sourcetype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "referenced_sourcetype_macros", "(^ 
+                | _)eventtype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "referenced_sourcetype_macros", "(^ 
+                | _)datamodel_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), true(), 0 ) 
+                | where object_macro_definition_valid=1 
+                | eval object_macro_definition=replace( object_macro_definition, "(?i)\s+OR\s+", "," ) 
+                | eval object_macro_definition=replace( object_macro_definition, "\s*,\s*", "," ) 
+                | eval object_macro_definition=split( object_macro_definition, "," ) 
+                | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+                | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+                | eval object_macro_definition=mvdedup( mvsort( object_macro_definition ) ) 
+                | fields object_macro_work object_macro_definition ] 
+            | eval object_macro_definition=split( object_macro_definition, printf("%c",10) ) 
+            | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+            | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+            | eval object_macro_reference=if( object_macro_work="__DSI_NO_OBJECT_MACRO__", null(), object_macro_work ) 
+            | eval object_macro_definition=mvappend( referenced_sourcetype_macros_def, object_macro_definition ) 
+            | eventstats values(object_macro_reference) as object_macro_references values(object_macro_definition) as object_macro_definitions by object_macro_event_id 
+            | dedup object_macro_event_id 
+            | eval referenced_sourcetype_macros=mvdedup( mvsort( object_macro_references ) ) 
+            | eval referenced_sourcetype_macros_def=mvdedup( mvsort( object_macro_definitions ) ) 
+            | eval referenced_sourcetype_macros=mvjoin( referenced_sourcetype_macros, printf("%c",10) ) 
+            | eval referenced_sourcetype_macros_def=mvjoin( referenced_sourcetype_macros_def, printf("%c",10) ) 
+            | fields - object_macro_event_id object_macro_work object_macro_reference object_macro_references object_macro_definition object_macro_definitions 
+            | streamstats count as object_macro_event_id 
+            | eval object_macro_work=if( isnull(excluded_sourcetype_macros) OR len(trim(excluded_sourcetype_macros))=0, "__DSI_NO_OBJECT_MACRO__", excluded_sourcetype_macros ) 
+            | eval object_macro_work=split( object_macro_work, printf("%c",10) ) 
+            | mvexpand object_macro_work 
+            | join type=left object_macro_work 
+                [| rest /servicesNS/-/-/admin/macros splunk_server=* count=0 
+                | rename title as object_macro_work 
+                | eval object_macro_definition=trim(definition) 
+                | eval object_macro_definition_valid=case( match( "excluded_sourcetype_macros", "(^ 
+                | _)index_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), match( "excluded_sourcetype_macros", "(^ 
+                | _)sourcetype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "excluded_sourcetype_macros", "(^ 
+                | _)eventtype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "excluded_sourcetype_macros", "(^ 
+                | _)datamodel_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), true(), 0 ) 
+                | where object_macro_definition_valid=1 
+                | eval object_macro_definition=replace( object_macro_definition, "(?i)\s+OR\s+", "," ) 
+                | eval object_macro_definition=replace( object_macro_definition, "\s*,\s*", "," ) 
+                | eval object_macro_definition=split( object_macro_definition, "," ) 
+                | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+                | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+                | eval object_macro_definition=mvdedup( mvsort( object_macro_definition ) ) 
+                | fields object_macro_work object_macro_definition ] 
+            | eval object_macro_definition=split( object_macro_definition, printf("%c",10) ) 
+            | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+            | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+            | eval object_macro_reference=if( object_macro_work="__DSI_NO_OBJECT_MACRO__", null(), object_macro_work ) 
+            | eval object_macro_definition=mvappend( excluded_sourcetype_macros_def, object_macro_definition ) 
+            | eventstats values(object_macro_reference) as object_macro_references values(object_macro_definition) as object_macro_definitions by object_macro_event_id 
+            | dedup object_macro_event_id 
+            | eval excluded_sourcetype_macros=mvdedup( mvsort( object_macro_references ) ) 
+            | eval excluded_sourcetype_macros_def=mvdedup( mvsort( object_macro_definitions ) ) 
+            | eval excluded_sourcetype_macros=mvjoin( excluded_sourcetype_macros, printf("%c",10) ) 
+            | eval excluded_sourcetype_macros_def=mvjoin( excluded_sourcetype_macros_def, printf("%c",10) ) 
+            | fields - object_macro_event_id object_macro_work object_macro_reference object_macro_references object_macro_definition object_macro_definitions 
+            | eval dsi_expand_reference_work=mvappend( split(referenced_indexes, printf("%c",10)), split(referenced_index_macros_def, printf("%c",10)) ) 
+            | eval dsi_expand_reference_work=mvfilter( len(dsi_expand_reference_work)>0 ) 
+            | eval referenced_indexes=coalesce( mvjoin( mvdedup( mvsort( dsi_expand_reference_work ) ), printf("%c",10) ), "" ) 
+            | fields - dsi_expand_reference_work 
+            | eval dsi_expand_reference_work=mvappend( split(excluded_indexes, printf("%c",10)), split(excluded_index_macros_def, printf("%c",10)) ) 
+            | eval dsi_expand_reference_work=mvfilter( len(dsi_expand_reference_work)>0 ) 
+            | eval excluded_indexes=coalesce( mvjoin( mvdedup( mvsort( dsi_expand_reference_work ) ), printf("%c",10) ), "" ) 
+            | fields - dsi_expand_reference_work 
+            | eval dsi_expand_reference_work=mvappend( split(referenced_sourcetypes, printf("%c",10)), split(referenced_sourcetype_macros_def, printf("%c",10)) ) 
+            | eval dsi_expand_reference_work=mvfilter( len(dsi_expand_reference_work)>0 ) 
+            | eval referenced_sourcetypes=coalesce( mvjoin( mvdedup( mvsort( dsi_expand_reference_work ) ), printf("%c",10) ), "" ) 
+            | fields - dsi_expand_reference_work 
+            | eval dsi_expand_reference_work=mvappend( split(excluded_sourcetypes, printf("%c",10)), split(excluded_sourcetype_macros_def, printf("%c",10)) ) 
+            | eval dsi_expand_reference_work=mvfilter( len(dsi_expand_reference_work)>0 ) 
+            | eval excluded_sourcetypes=coalesce( mvjoin( mvdedup( mvsort( dsi_expand_reference_work ) ), printf("%c",10) ), "" ) 
+            | fields - dsi_expand_reference_work 
+            | streamstats count as object_macro_event_id 
+            | eval object_macro_work=if( isnull(referenced_eventtype_macros) OR len(trim(referenced_eventtype_macros))=0, "__DSI_NO_OBJECT_MACRO__", referenced_eventtype_macros ) 
+            | eval object_macro_work=split( object_macro_work, printf("%c",10) ) 
+            | mvexpand object_macro_work 
+            | join type=left object_macro_work 
+                [| rest /servicesNS/-/-/admin/macros splunk_server=* count=0 
+                | rename title as object_macro_work 
+                | eval object_macro_definition=trim(definition) 
+                | eval object_macro_definition_valid=case( match( "referenced_eventtype_macros", "(^ 
+                | _)index_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), match( "referenced_eventtype_macros", "(^ 
+                | _)sourcetype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "referenced_eventtype_macros", "(^ 
+                | _)eventtype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "referenced_eventtype_macros", "(^ 
+                | _)datamodel_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), true(), 0 ) 
+                | where object_macro_definition_valid=1 
+                | eval object_macro_definition=replace( object_macro_definition, "(?i)\s+OR\s+", "," ) 
+                | eval object_macro_definition=replace( object_macro_definition, "\s*,\s*", "," ) 
+                | eval object_macro_definition=split( object_macro_definition, "," ) 
+                | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+                | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+                | eval object_macro_definition=mvdedup( mvsort( object_macro_definition ) ) 
+                | fields object_macro_work object_macro_definition ] 
+            | eval object_macro_definition=split( object_macro_definition, printf("%c",10) ) 
+            | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+            | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+            | eval object_macro_reference=if( object_macro_work="__DSI_NO_OBJECT_MACRO__", null(), object_macro_work ) 
+            | eval object_macro_definition=mvappend( referenced_eventtype_macros_def, object_macro_definition ) 
+            | eventstats values(object_macro_reference) as object_macro_references values(object_macro_definition) as object_macro_definitions by object_macro_event_id 
+            | dedup object_macro_event_id 
+            | eval referenced_eventtype_macros=mvdedup( mvsort( object_macro_references ) ) 
+            | eval referenced_eventtype_macros_def=mvdedup( mvsort( object_macro_definitions ) ) 
+            | eval referenced_eventtype_macros=mvjoin( referenced_eventtype_macros, printf("%c",10) ) 
+            | eval referenced_eventtype_macros_def=mvjoin( referenced_eventtype_macros_def, printf("%c",10) ) 
+            | fields - object_macro_event_id object_macro_work object_macro_reference object_macro_references object_macro_definition object_macro_definitions 
+            | eval dsi_expand_reference_work=mvappend( split(referenced_eventtypes, printf("%c",10)), split(referenced_eventtype_macros_def, printf("%c",10)) ) 
+            | eval dsi_expand_reference_work=mvfilter( len(dsi_expand_reference_work)>0 ) 
+            | eval referenced_eventtypes=coalesce( mvjoin( mvdedup( mvsort( dsi_expand_reference_work ) ), printf("%c",10) ), "" ) 
+            | fields - dsi_expand_reference_work 
+            | streamstats count as dsi_eventtype_event_id 
+            | rename referenced_indexes as referenced_indexes_org referenced_index_macros as referenced_index_macros_org referenced_index_macros_def as referenced_index_macros_def_org excluded_indexes as excluded_indexes_org excluded_index_macros as excluded_index_macros_org excluded_index_macros_def as excluded_index_macros_def_org referenced_sourcetypes as referenced_sourcetypes_org referenced_sourcetype_macros as referenced_sourcetype_macros_org referenced_sourcetype_macros_def as referenced_sourcetype_macros_def_org excluded_sourcetypes as excluded_sourcetypes_org excluded_sourcetype_macros as excluded_sourcetype_macros_org excluded_sourcetype_macros_def as excluded_sourcetype_macros_def_org scanned_sourcetypes as scanned_sourcetypes_org 
+            | eval dsi_eventtype_work=if( isnull(referenced_eventtypes) OR len(trim(referenced_eventtypes))=0, "__DSI_NO_EVENTTYPE__", referenced_eventtypes ) 
+            | eval dsi_eventtype_work=split( dsi_eventtype_work, printf("%c",10) ) 
+            | mvexpand dsi_eventtype_work 
+            | join type=left dsi_eventtype_work 
+                [| rest splunk_server=* /servicesNS/-/-/saved/eventtypes count=0 
+                | rename title as dsi_eventtype_work search as eventtype_spl 
+                | stats last(eventtype_spl) as eventtype_spl by dsi_eventtype_work ] 
+            | eval index_work=eventtype_spl 
+            | eval index_work=replace( index_work, "\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \x60{3} 
+                [ \s\S]*?\x60{3}", " " ) 
+            | eval index_work=replace( index_work, "\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | /\* 
+                [ \s\S]*?\*/", " " ) 
+            | eval index_work=replace( index_work, "\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | // 
+                [ ^\r\n]*", " " ) 
+            | eval index_work=replace( index_work, "(?i)(?:^ 
+            | \ 
+            | )\s*eval\b(?: 
+                [ ^ 
+                | \"] 
+            | \" 
+                [ ^\"]*\")*", " " ) 
+            | eval index_positive_work=index_work 
+            | eval index_positive_work=replace( index_positive_work, "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bNOT\s*\( 
+                [ ^()]*\)", " " ) 
+            | eval index_positive_work=replace( index_positive_work, "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | (?:\bNOT\s+index\s+IN 
+            | \bindex\s+NOT\s+IN)\s*\( 
+                [ ^)]*\)", " " ) 
+            | eval index_positive_work=replace( index_positive_work, "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bNOT\s+index\s*=\s*(?:\" 
+                [ ^\"]*\" 
+            | \x60 
+                [ ^\x60]*\x60 
+            | 
+                [ A-Za-z0-9_.*:\-]+)", " " ) 
+            | eval index_positive_work=replace( index_positive_work, "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bindex\s*!=\s*(?:\" 
+                [ ^\"]*\" 
+            | \x60 
+                [ ^\x60]*\x60 
+            | 
+                [ A-Za-z0-9_.*:\-]+)", " " ) 
+            | rex field=index_positive_work max_match=0 "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bindex\s*=\s*\"?(?<index_positive_eq> 
+                [ A-Za-z0-9_.*:\-]+)\"?" 
+            | rex field=index_positive_work max_match=0 "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bindex\s*=\s*\x60(?<index_positive_eq_macro> 
+                [ A-Za-z0-9_-]+)(?:\( 
+                [ ^\x60]*\))?\x60" 
+            | rex field=index_positive_work max_match=0 "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bindex\s+IN\s*\((?<index_positive_in_work> 
+                [ ^)]*)\)" 
+            | eval index_positive_in_work=mvjoin( index_positive_in_work, "," ) 
+            | rex field=index_positive_in_work max_match=0 "(?:^ 
+            | ,)\s*\"?(?<index_positive_in> 
+                [ A-Za-z0-9_.*:\-]+)\"?\s*(?=, 
+            | $)" 
+            | rex field=index_positive_in_work max_match=0 "(?:^ 
+            | ,)\s*\x60(?<index_positive_in_macro> 
+                [ A-Za-z0-9_-]+)(?:\( 
+                [ ^\x60]*\))?\x60\s*(?=, 
+            | $)" 
+            | rex field=index_positive_work max_match=0 "\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \ 
+            | \s*(?-i:from)\s+\"?(?!(?i:datamodel):)(?<index_positive_from> 
+                [ A-Za-z0-9_.*:\-]+)\"?" 
+            | rex field=index_positive_work max_match=0 "\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \ 
+            | \s*(?-i:from)\s+\x60(?<index_positive_from_macro> 
+                [ A-Za-z0-9_-]+)(?:\( 
+                [ ^\x60]*\))?\x60" 
+            | eval referenced_indexes=mvdedup( mvsort( mvappend( index_positive_eq, index_positive_in, index_positive_from ) ) ) 
+            | eval referenced_index_macros=mvdedup( mvsort( mvappend( index_positive_eq_macro, index_positive_in_macro, index_positive_from_macro ) ) ) 
+            | eval referenced_indexes=mvjoin( referenced_indexes, printf("%c",10) ) 
+            | eval referenced_index_macros=mvjoin( referenced_index_macros, printf("%c",10) ) 
+            | fields - index_work index_positive_work index_negative_group_work index_negative_group index_negative_group_macro index_negative_not index_negative_not_macro index_negative_ne index_negative_ne_macro index_negative_in_work index_negative_in index_negative_in_macro index_positive_eq index_positive_eq_macro index_positive_in_work index_positive_in index_positive_in_macro index_positive_from index_positive_from_macro 
+            | eval sourcetype_work=eventtype_spl 
+            | eval sourcetype_work=replace( sourcetype_work, "\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \x60{3} 
+                [ \s\S]*?\x60{3}", " " ) 
+            | eval sourcetype_work=replace( sourcetype_work, "\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | /\* 
+                [ \s\S]*?\*/", " " ) 
+            | eval sourcetype_work=replace( sourcetype_work, "\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | // 
+                [ ^\r\n]*", " " ) 
+            | eval sourcetype_work=replace( sourcetype_work, "(?i)(?:^ 
+            | \ 
+            | )\s*eval\b(?: 
+                [ ^ 
+                | \"] 
+            | \" 
+                [ ^\"]*\")*", " " ) 
+            | eval sourcetype_work=replace( sourcetype_work, "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | (\bsourcetype\s*(?:!= 
+            | =)\s*)CASE\(( 
+                [ A-Za-z0-9_.*:\-]+)\)", "\1\2" ) 
+            | eval sourcetype_positive_work=sourcetype_work 
+            | eval sourcetype_positive_work=replace( sourcetype_positive_work, "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bNOT\s*\( 
+                [ ^()]*\)", " " ) 
+            | eval sourcetype_positive_work=replace( sourcetype_positive_work, "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | (?:\bNOT\s+sourcetype\s+IN 
+            | \bsourcetype\s+NOT\s+IN)\s*\( 
+                [ ^)]*\)", " " ) 
+            | eval sourcetype_positive_work=replace( sourcetype_positive_work, "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bNOT\s+sourcetype\s*=\s*(?:\" 
+                [ ^\"]*\" 
+            | \x60 
+                [ ^\x60]*\x60 
+            | 
+                [ A-Za-z0-9_.*:\-]+)", " " ) 
+            | eval sourcetype_positive_work=replace( sourcetype_positive_work, "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bsourcetype\s*!=\s*(?:\" 
+                [ ^\"]*\" 
+            | \x60 
+                [ ^\x60]*\x60 
+            | 
+                [ A-Za-z0-9_.*:\-]+)", " " ) 
+            | rex field=sourcetype_positive_work max_match=0 "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bsourcetype\s*=\s*\"?(?<sourcetype_positive_eq> 
+                [ A-Za-z0-9_.*:\-]+)\"?" 
+            | rex field=sourcetype_positive_work max_match=0 "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bsourcetype\s*=\s*\x60(?<sourcetype_positive_eq_macro> 
+                [ A-Za-z0-9_-]+)(?:\( 
+                [ ^\x60]*\))?\x60" 
+            | rex field=sourcetype_positive_work max_match=0 "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bsourcetype\s+IN\s*\((?<sourcetype_positive_in_work> 
+                [ ^)]*)\)" 
+            | eval sourcetype_positive_in_work=mvjoin( sourcetype_positive_in_work, "," ) 
+            | rex field=sourcetype_positive_in_work max_match=0 "(?:^ 
+            | ,)\s*\"?(?<sourcetype_positive_in> 
+                [ A-Za-z0-9_.*:\-]+)\"?\s*(?=, 
+            | $)" 
+            | rex field=sourcetype_positive_in_work max_match=0 "(?:^ 
+            | ,)\s*\x60(?<sourcetype_positive_in_macro> 
+                [ A-Za-z0-9_-]+)(?:\( 
+                [ ^\x60]*\))?\x60\s*(?=, 
+            | $)" 
+            | eval referenced_sourcetypes=mvdedup( mvsort( mvappend( sourcetype_positive_eq, sourcetype_positive_in ) ) ) 
+            | eval referenced_sourcetype_macros=mvdedup( mvsort( mvappend( sourcetype_positive_eq_macro, sourcetype_positive_in_macro ) ) ) 
+            | rex max_match=0 "\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | sourcetype_count__(?<scanned_sourcetypes> 
+                [ .\w:-]+)=(?<scanned_sourcetype_counts>\d+)" 
+            | eval scanned_sourcetypes=mvzip( scanned_sourcetypes, scanned_sourcetype_counts, "=" ) 
+            | eval referenced_sourcetypes=mvjoin( referenced_sourcetypes, printf("%c",10) ) 
+            | eval referenced_sourcetype_macros=mvjoin( referenced_sourcetype_macros, printf("%c",10) ) 
+            | eval scanned_sourcetypes=mvjoin( scanned_sourcetypes, printf("%c",10) ) 
+            | fields - sourcetype_work sourcetype_positive_work sourcetype_negative_group_work sourcetype_negative_group sourcetype_negative_group_macro sourcetype_negative_not sourcetype_negative_not_macro sourcetype_negative_ne sourcetype_negative_ne_macro sourcetype_negative_in_work sourcetype_negative_in sourcetype_negative_in_macro sourcetype_positive_eq sourcetype_positive_eq_macro sourcetype_positive_in_work sourcetype_positive_in sourcetype_positive_in_macro scanned_sourcetype_counts 
+            | streamstats count as object_macro_event_id 
+            | eval object_macro_work=if( isnull(referenced_index_macros) OR len(trim(referenced_index_macros))=0, "__DSI_NO_OBJECT_MACRO__", referenced_index_macros ) 
+            | eval object_macro_work=split( object_macro_work, printf("%c",10) ) 
+            | mvexpand object_macro_work 
+            | join type=left object_macro_work 
+                [| rest /servicesNS/-/-/admin/macros splunk_server=* count=0 
+                | rename title as object_macro_work 
+                | eval object_macro_definition=trim(definition) 
+                | eval object_macro_definition_valid=case( match( "referenced_index_macros", "(^ 
+                | _)index_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), match( "referenced_index_macros", "(^ 
+                | _)sourcetype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "referenced_index_macros", "(^ 
+                | _)eventtype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "referenced_index_macros", "(^ 
+                | _)datamodel_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), true(), 0 ) 
+                | where object_macro_definition_valid=1 
+                | eval object_macro_definition=replace( object_macro_definition, "(?i)\s+OR\s+", "," ) 
+                | eval object_macro_definition=replace( object_macro_definition, "\s*,\s*", "," ) 
+                | eval object_macro_definition=split( object_macro_definition, "," ) 
+                | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+                | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+                | eval object_macro_definition=mvdedup( mvsort( object_macro_definition ) ) 
+                | fields object_macro_work object_macro_definition ] 
+            | eval object_macro_definition=split( object_macro_definition, printf("%c",10) ) 
+            | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+            | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+            | eval object_macro_reference=if( object_macro_work="__DSI_NO_OBJECT_MACRO__", null(), object_macro_work ) 
+            | eval object_macro_definition=mvappend( referenced_index_macros_def, object_macro_definition ) 
+            | eventstats values(object_macro_reference) as object_macro_references values(object_macro_definition) as object_macro_definitions by object_macro_event_id 
+            | dedup object_macro_event_id 
+            | eval referenced_index_macros=mvdedup( mvsort( object_macro_references ) ) 
+            | eval referenced_index_macros_def=mvdedup( mvsort( object_macro_definitions ) ) 
+            | eval referenced_index_macros=mvjoin( referenced_index_macros, printf("%c",10) ) 
+            | eval referenced_index_macros_def=mvjoin( referenced_index_macros_def, printf("%c",10) ) 
+            | fields - object_macro_event_id object_macro_work object_macro_reference object_macro_references object_macro_definition object_macro_definitions 
+            | streamstats count as object_macro_event_id 
+            | eval object_macro_work=if( isnull(referenced_sourcetype_macros) OR len(trim(referenced_sourcetype_macros))=0, "__DSI_NO_OBJECT_MACRO__", referenced_sourcetype_macros ) 
+            | eval object_macro_work=split( object_macro_work, printf("%c",10) ) 
+            | mvexpand object_macro_work 
+            | join type=left object_macro_work 
+                [| rest /servicesNS/-/-/admin/macros splunk_server=* count=0 
+                | rename title as object_macro_work 
+                | eval object_macro_definition=trim(definition) 
+                | eval object_macro_definition_valid=case( match( "referenced_sourcetype_macros", "(^ 
+                | _)index_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), match( "referenced_sourcetype_macros", "(^ 
+                | _)sourcetype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "referenced_sourcetype_macros", "(^ 
+                | _)eventtype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "referenced_sourcetype_macros", "(^ 
+                | _)datamodel_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), true(), 0 ) 
+                | where object_macro_definition_valid=1 
+                | eval object_macro_definition=replace( object_macro_definition, "(?i)\s+OR\s+", "," ) 
+                | eval object_macro_definition=replace( object_macro_definition, "\s*,\s*", "," ) 
+                | eval object_macro_definition=split( object_macro_definition, "," ) 
+                | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+                | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+                | eval object_macro_definition=mvdedup( mvsort( object_macro_definition ) ) 
+                | fields object_macro_work object_macro_definition ] 
+            | eval object_macro_definition=split( object_macro_definition, printf("%c",10) ) 
+            | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+            | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+            | eval object_macro_reference=if( object_macro_work="__DSI_NO_OBJECT_MACRO__", null(), object_macro_work ) 
+            | eval object_macro_definition=mvappend( referenced_sourcetype_macros_def, object_macro_definition ) 
+            | eventstats values(object_macro_reference) as object_macro_references values(object_macro_definition) as object_macro_definitions by object_macro_event_id 
+            | dedup object_macro_event_id 
+            | eval referenced_sourcetype_macros=mvdedup( mvsort( object_macro_references ) ) 
+            | eval referenced_sourcetype_macros_def=mvdedup( mvsort( object_macro_definitions ) ) 
+            | eval referenced_sourcetype_macros=mvjoin( referenced_sourcetype_macros, printf("%c",10) ) 
+            | eval referenced_sourcetype_macros_def=mvjoin( referenced_sourcetype_macros_def, printf("%c",10) ) 
+            | fields - object_macro_event_id object_macro_work object_macro_reference object_macro_references object_macro_definition object_macro_definitions 
+            | streamstats count as object_macro_event_id 
+            | eval object_macro_work=if( isnull(excluded_index_macros) OR len(trim(excluded_index_macros))=0, "__DSI_NO_OBJECT_MACRO__", excluded_index_macros ) 
+            | eval object_macro_work=split( object_macro_work, printf("%c",10) ) 
+            | mvexpand object_macro_work 
+            | join type=left object_macro_work 
+                [| rest /servicesNS/-/-/admin/macros splunk_server=* count=0 
+                | rename title as object_macro_work 
+                | eval object_macro_definition=trim(definition) 
+                | eval object_macro_definition_valid=case( match( "excluded_index_macros", "(^ 
+                | _)index_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), match( "excluded_index_macros", "(^ 
+                | _)sourcetype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "excluded_index_macros", "(^ 
+                | _)eventtype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "excluded_index_macros", "(^ 
+                | _)datamodel_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), true(), 0 ) 
+                | where object_macro_definition_valid=1 
+                | eval object_macro_definition=replace( object_macro_definition, "(?i)\s+OR\s+", "," ) 
+                | eval object_macro_definition=replace( object_macro_definition, "\s*,\s*", "," ) 
+                | eval object_macro_definition=split( object_macro_definition, "," ) 
+                | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+                | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+                | eval object_macro_definition=mvdedup( mvsort( object_macro_definition ) ) 
+                | fields object_macro_work object_macro_definition ] 
+            | eval object_macro_definition=split( object_macro_definition, printf("%c",10) ) 
+            | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+            | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+            | eval object_macro_reference=if( object_macro_work="__DSI_NO_OBJECT_MACRO__", null(), object_macro_work ) 
+            | eval object_macro_definition=mvappend( excluded_index_macros_def, object_macro_definition ) 
+            | eventstats values(object_macro_reference) as object_macro_references values(object_macro_definition) as object_macro_definitions by object_macro_event_id 
+            | dedup object_macro_event_id 
+            | eval excluded_index_macros=mvdedup( mvsort( object_macro_references ) ) 
+            | eval excluded_index_macros_def=mvdedup( mvsort( object_macro_definitions ) ) 
+            | eval excluded_index_macros=mvjoin( excluded_index_macros, printf("%c",10) ) 
+            | eval excluded_index_macros_def=mvjoin( excluded_index_macros_def, printf("%c",10) ) 
+            | fields - object_macro_event_id object_macro_work object_macro_reference object_macro_references object_macro_definition object_macro_definitions 
+            | streamstats count as object_macro_event_id 
+            | eval object_macro_work=if( isnull(excluded_sourcetype_macros) OR len(trim(excluded_sourcetype_macros))=0, "__DSI_NO_OBJECT_MACRO__", excluded_sourcetype_macros ) 
+            | eval object_macro_work=split( object_macro_work, printf("%c",10) ) 
+            | mvexpand object_macro_work 
+            | join type=left object_macro_work 
+                [| rest /servicesNS/-/-/admin/macros splunk_server=* count=0 
+                | rename title as object_macro_work 
+                | eval object_macro_definition=trim(definition) 
+                | eval object_macro_definition_valid=case( match( "excluded_sourcetype_macros", "(^ 
+                | _)index_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), match( "excluded_sourcetype_macros", "(^ 
+                | _)sourcetype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "excluded_sourcetype_macros", "(^ 
+                | _)eventtype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "excluded_sourcetype_macros", "(^ 
+                | _)datamodel_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), true(), 0 ) 
+                | where object_macro_definition_valid=1 
+                | eval object_macro_definition=replace( object_macro_definition, "(?i)\s+OR\s+", "," ) 
+                | eval object_macro_definition=replace( object_macro_definition, "\s*,\s*", "," ) 
+                | eval object_macro_definition=split( object_macro_definition, "," ) 
+                | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+                | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+                | eval object_macro_definition=mvdedup( mvsort( object_macro_definition ) ) 
+                | fields object_macro_work object_macro_definition ] 
+            | eval object_macro_definition=split( object_macro_definition, printf("%c",10) ) 
+            | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+            | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+            | eval object_macro_reference=if( object_macro_work="__DSI_NO_OBJECT_MACRO__", null(), object_macro_work ) 
+            | eval object_macro_definition=mvappend( excluded_sourcetype_macros_def, object_macro_definition ) 
+            | eventstats values(object_macro_reference) as object_macro_references values(object_macro_definition) as object_macro_definitions by object_macro_event_id 
+            | dedup object_macro_event_id 
+            | eval excluded_sourcetype_macros=mvdedup( mvsort( object_macro_references ) ) 
+            | eval excluded_sourcetype_macros_def=mvdedup( mvsort( object_macro_definitions ) ) 
+            | eval excluded_sourcetype_macros=mvjoin( excluded_sourcetype_macros, printf("%c",10) ) 
+            | eval excluded_sourcetype_macros_def=mvjoin( excluded_sourcetype_macros_def, printf("%c",10) ) 
+            | fields - object_macro_event_id object_macro_work object_macro_reference object_macro_references object_macro_definition object_macro_definitions 
+            | eval dsi_expand_reference_work=mvappend( split(referenced_indexes, printf("%c",10)), split(referenced_index_macros_def, printf("%c",10)) ) 
+            | eval dsi_expand_reference_work=mvfilter( len(dsi_expand_reference_work)>0 ) 
+            | eval referenced_indexes=coalesce( mvjoin( mvdedup( mvsort( dsi_expand_reference_work ) ), printf("%c",10) ), "" ) 
+            | fields - dsi_expand_reference_work 
+            | eval dsi_expand_reference_work=mvappend( split(referenced_sourcetypes, printf("%c",10)), split(referenced_sourcetype_macros_def, printf("%c",10)) ) 
+            | eval dsi_expand_reference_work=mvfilter( len(dsi_expand_reference_work)>0 ) 
+            | eval referenced_sourcetypes=coalesce( mvjoin( mvdedup( mvsort( dsi_expand_reference_work ) ), printf("%c",10) ), "" ) 
+            | fields - dsi_expand_reference_work 
+            | eval dsi_expand_reference_work=mvappend( split(excluded_indexes, printf("%c",10)), split(excluded_index_macros_def, printf("%c",10)) ) 
+            | eval dsi_expand_reference_work=mvfilter( len(dsi_expand_reference_work)>0 ) 
+            | eval excluded_indexes=coalesce( mvjoin( mvdedup( mvsort( dsi_expand_reference_work ) ), printf("%c",10) ), "" ) 
+            | fields - dsi_expand_reference_work 
+            | eval dsi_expand_reference_work=mvappend( split(excluded_sourcetypes, printf("%c",10)), split(excluded_sourcetype_macros_def, printf("%c",10)) ) 
+            | eval dsi_expand_reference_work=mvfilter( len(dsi_expand_reference_work)>0 ) 
+            | eval excluded_sourcetypes=coalesce( mvjoin( mvdedup( mvsort( dsi_expand_reference_work ) ), printf("%c",10) ), "" ) 
+            | fields - dsi_expand_reference_work 
+            | eval referenced_indexes=split( referenced_indexes, printf("%c",10) ) 
+            | eval referenced_sourcetypes=split( referenced_sourcetypes, printf("%c",10) ) 
+            | eval excluded_indexes=split( excluded_indexes, printf("%c",10) ) 
+            | eval excluded_sourcetypes=split( excluded_sourcetypes, printf("%c",10) ) 
+            | eventstats values(referenced_indexes) as dsi_referenced_indexes_by_eventtype values(referenced_sourcetypes) as dsi_referenced_sourcetypes_by_eventtype values(excluded_indexes) as dsi_excluded_indexes_by_eventtype values(excluded_sourcetypes) as dsi_excluded_sourcetypes_by_eventtype by dsi_eventtype_event_id 
+            | dedup dsi_eventtype_event_id 
+            | eval referenced_indexes_by_eventtype=mvjoin( mvdedup( mvsort( mvfilter( len(dsi_referenced_indexes_by_eventtype)>0 ) ) ), printf("%c",10) ) 
+            | eval referenced_sourcetypes_by_eventtype=mvjoin( mvdedup( mvsort( mvfilter( len(dsi_referenced_sourcetypes_by_eventtype)>0 ) ) ), printf("%c",10) ) 
+            | eval excluded_indexes_by_eventtype=mvjoin( mvdedup( mvsort( mvfilter( len(dsi_excluded_indexes_by_eventtype)>0 ) ) ), printf("%c",10) ) 
+            | eval excluded_sourcetypes_by_eventtype=mvjoin( mvdedup( mvsort( mvfilter( len(dsi_excluded_sourcetypes_by_eventtype)>0 ) ) ), printf("%c",10) ) 
+            | rename referenced_indexes_org as referenced_indexes referenced_index_macros_org as referenced_index_macros referenced_index_macros_def_org as referenced_index_macros_def excluded_indexes_org as excluded_indexes excluded_index_macros_org as excluded_index_macros excluded_index_macros_def_org as excluded_index_macros_def referenced_sourcetypes_org as referenced_sourcetypes referenced_sourcetype_macros_org as referenced_sourcetype_macros referenced_sourcetype_macros_def_org as referenced_sourcetype_macros_def excluded_sourcetypes_org as excluded_sourcetypes excluded_sourcetype_macros_org as excluded_sourcetype_macros excluded_sourcetype_macros_def_org as excluded_sourcetype_macros_def scanned_sourcetypes_org as scanned_sourcetypes 
+            | fields - dsi_eventtype_event_id dsi_eventtype_work eventtype_spl dsi_referenced_indexes_by_eventtype dsi_referenced_sourcetypes_by_eventtype dsi_excluded_indexes_by_eventtype dsi_excluded_sourcetypes_by_eventtype 
+            | eval dsi_expand_reference_work=mvappend( split(referenced_indexes, printf("%c",10)), split(referenced_indexes_by_eventtype, printf("%c",10)) ) 
+            | eval dsi_expand_reference_work=mvfilter( len(dsi_expand_reference_work)>0 ) 
+            | eval referenced_indexes=coalesce( mvjoin( mvdedup( mvsort( dsi_expand_reference_work ) ), printf("%c",10) ), "" ) 
+            | fields - dsi_expand_reference_work 
+            | eval dsi_expand_reference_work=mvappend( split(excluded_indexes, printf("%c",10)), split(excluded_indexes_by_eventtype, printf("%c",10)) ) 
+            | eval dsi_expand_reference_work=mvfilter( len(dsi_expand_reference_work)>0 ) 
+            | eval excluded_indexes=coalesce( mvjoin( mvdedup( mvsort( dsi_expand_reference_work ) ), printf("%c",10) ), "" ) 
+            | fields - dsi_expand_reference_work 
+            | eval dsi_expand_reference_work=mvappend( split(referenced_sourcetypes, printf("%c",10)), split(referenced_sourcetypes_by_eventtype, printf("%c",10)) ) 
+            | eval dsi_expand_reference_work=mvfilter( len(dsi_expand_reference_work)>0 ) 
+            | eval referenced_sourcetypes=coalesce( mvjoin( mvdedup( mvsort( dsi_expand_reference_work ) ), printf("%c",10) ), "" ) 
+            | fields - dsi_expand_reference_work 
+            | eval dsi_expand_reference_work=mvappend( split(excluded_sourcetypes, printf("%c",10)), split(excluded_sourcetypes_by_eventtype, printf("%c",10)) ) 
+            | eval dsi_expand_reference_work=mvfilter( len(dsi_expand_reference_work)>0 ) 
+            | eval excluded_sourcetypes=coalesce( mvjoin( mvdedup( mvsort( dsi_expand_reference_work ) ), printf("%c",10) ), "" ) 
+            | fields - dsi_expand_reference_work 
+            | streamstats count as object_macro_event_id 
+            | eval object_macro_work=if( isnull(referenced_datamodel_macros) OR len(trim(referenced_datamodel_macros))=0, "__DSI_NO_OBJECT_MACRO__", referenced_datamodel_macros ) 
+            | eval object_macro_work=split( object_macro_work, printf("%c",10) ) 
+            | mvexpand object_macro_work 
+            | join type=left object_macro_work 
+                [| rest /servicesNS/-/-/admin/macros splunk_server=* count=0 
+                | rename title as object_macro_work 
+                | eval object_macro_definition=trim(definition) 
+                | eval object_macro_definition_valid=case( match( "referenced_datamodel_macros", "(^ 
+                | _)index_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), match( "referenced_datamodel_macros", "(^ 
+                | _)sourcetype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "referenced_datamodel_macros", "(^ 
+                | _)eventtype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "referenced_datamodel_macros", "(^ 
+                | _)datamodel_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), true(), 0 ) 
+                | where object_macro_definition_valid=1 
+                | eval object_macro_definition=replace( object_macro_definition, "(?i)\s+OR\s+", "," ) 
+                | eval object_macro_definition=replace( object_macro_definition, "\s*,\s*", "," ) 
+                | eval object_macro_definition=split( object_macro_definition, "," ) 
+                | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+                | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+                | eval object_macro_definition=mvdedup( mvsort( object_macro_definition ) ) 
+                | fields object_macro_work object_macro_definition ] 
+            | eval object_macro_definition=split( object_macro_definition, printf("%c",10) ) 
+            | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+            | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+            | eval object_macro_reference=if( object_macro_work="__DSI_NO_OBJECT_MACRO__", null(), object_macro_work ) 
+            | eval object_macro_definition=mvappend( referenced_datamodel_macros_def, object_macro_definition ) 
+            | eventstats values(object_macro_reference) as object_macro_references values(object_macro_definition) as object_macro_definitions by object_macro_event_id 
+            | dedup object_macro_event_id 
+            | eval referenced_datamodel_macros=mvdedup( mvsort( object_macro_references ) ) 
+            | eval referenced_datamodel_macros_def=mvdedup( mvsort( object_macro_definitions ) ) 
+            | eval referenced_datamodel_macros=mvjoin( referenced_datamodel_macros, printf("%c",10) ) 
+            | eval referenced_datamodel_macros_def=mvjoin( referenced_datamodel_macros_def, printf("%c",10) ) 
+            | fields - object_macro_event_id object_macro_work object_macro_reference object_macro_references object_macro_definition object_macro_definitions 
+            | eval dsi_expand_reference_work=mvappend( split(referenced_datamodels, printf("%c",10)), split(referenced_datamodel_macros_def, printf("%c",10)) ) 
+            | eval dsi_expand_reference_work=mvfilter( len(dsi_expand_reference_work)>0 ) 
+            | eval referenced_datamodels=coalesce( mvjoin( mvdedup( mvsort( dsi_expand_reference_work ) ), printf("%c",10) ), "" ) 
+            | fields - dsi_expand_reference_work 
+            | streamstats count as dsi_datamodel_event_id 
+            | rename referenced_indexes as referenced_indexes_org referenced_index_macros as referenced_index_macros_org referenced_index_macros_def as referenced_index_macros_def_org excluded_indexes as excluded_indexes_org excluded_index_macros as excluded_index_macros_org excluded_index_macros_def as excluded_index_macros_def_org referenced_sourcetypes as referenced_sourcetypes_org referenced_sourcetype_macros as referenced_sourcetype_macros_org referenced_sourcetype_macros_def as referenced_sourcetype_macros_def_org excluded_sourcetypes as excluded_sourcetypes_org excluded_sourcetype_macros as excluded_sourcetype_macros_org excluded_sourcetype_macros_def as excluded_sourcetype_macros_def_org scanned_sourcetypes as scanned_sourcetypes_org 
+            | eval dsi_datamodel_work=if( isnull(referenced_datamodels) OR len(trim(referenced_datamodels))=0, "__DSI_NO_DATAMODEL__", referenced_datamodels ) 
+            | eval dsi_datamodel_work=split( dsi_datamodel_work, printf("%c",10) ) 
+            | mvexpand dsi_datamodel_work 
+            | join type=left dsi_datamodel_work 
+                [| rest splunk_server=* /servicesNS/-/-/datamodel/model count=0 
+                | rename title as dsi_datamodel_work 
+                | spath input=description output=dsi_datamodel_base_search path=objects{}.baseSearch 
+                | spath input=description output=dsi_datamodel_constraint_search path=objects{}.constraints{}.search 
+                | eval dsi_datamodel_spl=mvappend( dsi_datamodel_base_search, dsi_datamodel_constraint_search ) 
+                | eval dsi_datamodel_spl=mvfilter( len(dsi_datamodel_spl)>0 ) 
+                | eval dsi_datamodel_spl=mvjoin( dsi_datamodel_spl, " " ) 
+                | stats last(dsi_datamodel_spl) as dsi_datamodel_spl by dsi_datamodel_work ] 
+            | eval index_work=dsi_datamodel_spl 
+            | eval index_work=replace( index_work, "\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \x60{3} 
+                [ \s\S]*?\x60{3}", " " ) 
+            | eval index_work=replace( index_work, "\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | /\* 
+                [ \s\S]*?\*/", " " ) 
+            | eval index_work=replace( index_work, "\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | // 
+                [ ^\r\n]*", " " ) 
+            | eval index_work=replace( index_work, "(?i)(?:^ 
+            | \ 
+            | )\s*eval\b(?: 
+                [ ^ 
+                | \"] 
+            | \" 
+                [ ^\"]*\")*", " " ) 
+            | eval index_positive_work=index_work 
+            | eval index_positive_work=replace( index_positive_work, "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bNOT\s*\( 
+                [ ^()]*\)", " " ) 
+            | eval index_positive_work=replace( index_positive_work, "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | (?:\bNOT\s+index\s+IN 
+            | \bindex\s+NOT\s+IN)\s*\( 
+                [ ^)]*\)", " " ) 
+            | eval index_positive_work=replace( index_positive_work, "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bNOT\s+index\s*=\s*(?:\" 
+                [ ^\"]*\" 
+            | \x60 
+                [ ^\x60]*\x60 
+            | 
+                [ A-Za-z0-9_.*:\-]+)", " " ) 
+            | eval index_positive_work=replace( index_positive_work, "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bindex\s*!=\s*(?:\" 
+                [ ^\"]*\" 
+            | \x60 
+                [ ^\x60]*\x60 
+            | 
+                [ A-Za-z0-9_.*:\-]+)", " " ) 
+            | rex field=index_positive_work max_match=0 "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bindex\s*=\s*\"?(?<index_positive_eq> 
+                [ A-Za-z0-9_.*:\-]+)\"?" 
+            | rex field=index_positive_work max_match=0 "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bindex\s*=\s*\x60(?<index_positive_eq_macro> 
+                [ A-Za-z0-9_-]+)(?:\( 
+                [ ^\x60]*\))?\x60" 
+            | rex field=index_positive_work max_match=0 "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bindex\s+IN\s*\((?<index_positive_in_work> 
+                [ ^)]*)\)" 
+            | eval index_positive_in_work=mvjoin( index_positive_in_work, "," ) 
+            | rex field=index_positive_in_work max_match=0 "(?:^ 
+            | ,)\s*\"?(?<index_positive_in> 
+                [ A-Za-z0-9_.*:\-]+)\"?\s*(?=, 
+            | $)" 
+            | rex field=index_positive_in_work max_match=0 "(?:^ 
+            | ,)\s*\x60(?<index_positive_in_macro> 
+                [ A-Za-z0-9_-]+)(?:\( 
+                [ ^\x60]*\))?\x60\s*(?=, 
+            | $)" 
+            | rex field=index_positive_work max_match=0 "\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \ 
+            | \s*(?-i:from)\s+\"?(?!(?i:datamodel):)(?<index_positive_from> 
+                [ A-Za-z0-9_.*:\-]+)\"?" 
+            | rex field=index_positive_work max_match=0 "\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \ 
+            | \s*(?-i:from)\s+\x60(?<index_positive_from_macro> 
+                [ A-Za-z0-9_-]+)(?:\( 
+                [ ^\x60]*\))?\x60" 
+            | eval referenced_indexes=mvdedup( mvsort( mvappend( index_positive_eq, index_positive_in, index_positive_from ) ) ) 
+            | eval referenced_index_macros=mvdedup( mvsort( mvappend( index_positive_eq_macro, index_positive_in_macro, index_positive_from_macro ) ) ) 
+            | eval referenced_indexes=mvjoin( referenced_indexes, printf("%c",10) ) 
+            | eval referenced_index_macros=mvjoin( referenced_index_macros, printf("%c",10) ) 
+            | fields - index_work index_positive_work index_negative_group_work index_negative_group index_negative_group_macro index_negative_not index_negative_not_macro index_negative_ne index_negative_ne_macro index_negative_in_work index_negative_in index_negative_in_macro index_positive_eq index_positive_eq_macro index_positive_in_work index_positive_in index_positive_in_macro index_positive_from index_positive_from_macro 
+            | eval sourcetype_work=dsi_datamodel_spl 
+            | eval sourcetype_work=replace( sourcetype_work, "\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \x60{3} 
+                [ \s\S]*?\x60{3}", " " ) 
+            | eval sourcetype_work=replace( sourcetype_work, "\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | /\* 
+                [ \s\S]*?\*/", " " ) 
+            | eval sourcetype_work=replace( sourcetype_work, "\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | // 
+                [ ^\r\n]*", " " ) 
+            | eval sourcetype_work=replace( sourcetype_work, "(?i)(?:^ 
+            | \ 
+            | )\s*eval\b(?: 
+                [ ^ 
+                | \"] 
+            | \" 
+                [ ^\"]*\")*", " " ) 
+            | eval sourcetype_work=replace( sourcetype_work, "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | (\bsourcetype\s*(?:!= 
+            | =)\s*)CASE\(( 
+                [ A-Za-z0-9_.*:\-]+)\)", "\1\2" ) 
+            | eval sourcetype_positive_work=sourcetype_work 
+            | eval sourcetype_positive_work=replace( sourcetype_positive_work, "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bNOT\s*\( 
+                [ ^()]*\)", " " ) 
+            | eval sourcetype_positive_work=replace( sourcetype_positive_work, "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | (?:\bNOT\s+sourcetype\s+IN 
+            | \bsourcetype\s+NOT\s+IN)\s*\( 
+                [ ^)]*\)", " " ) 
+            | eval sourcetype_positive_work=replace( sourcetype_positive_work, "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bNOT\s+sourcetype\s*=\s*(?:\" 
+                [ ^\"]*\" 
+            | \x60 
+                [ ^\x60]*\x60 
+            | 
+                [ A-Za-z0-9_.*:\-]+)", " " ) 
+            | eval sourcetype_positive_work=replace( sourcetype_positive_work, "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bsourcetype\s*!=\s*(?:\" 
+                [ ^\"]*\" 
+            | \x60 
+                [ ^\x60]*\x60 
+            | 
+                [ A-Za-z0-9_.*:\-]+)", " " ) 
+            | rex field=sourcetype_positive_work max_match=0 "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bsourcetype\s*=\s*\"?(?<sourcetype_positive_eq> 
+                [ A-Za-z0-9_.*:\-]+)\"?" 
+            | rex field=sourcetype_positive_work max_match=0 "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bsourcetype\s*=\s*\x60(?<sourcetype_positive_eq_macro> 
+                [ A-Za-z0-9_-]+)(?:\( 
+                [ ^\x60]*\))?\x60" 
+            | rex field=sourcetype_positive_work max_match=0 "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bsourcetype\s+IN\s*\((?<sourcetype_positive_in_work> 
+                [ ^)]*)\)" 
+            | eval sourcetype_positive_in_work=mvjoin( sourcetype_positive_in_work, "," ) 
+            | rex field=sourcetype_positive_in_work max_match=0 "(?:^ 
+            | ,)\s*\"?(?<sourcetype_positive_in> 
+                [ A-Za-z0-9_.*:\-]+)\"?\s*(?=, 
+            | $)" 
+            | rex field=sourcetype_positive_in_work max_match=0 "(?:^ 
+            | ,)\s*\x60(?<sourcetype_positive_in_macro> 
+                [ A-Za-z0-9_-]+)(?:\( 
+                [ ^\x60]*\))?\x60\s*(?=, 
+            | $)" 
+            | eval referenced_sourcetypes=mvdedup( mvsort( mvappend( sourcetype_positive_eq, sourcetype_positive_in ) ) ) 
+            | eval referenced_sourcetype_macros=mvdedup( mvsort( mvappend( sourcetype_positive_eq_macro, sourcetype_positive_in_macro ) ) ) 
+            | rex max_match=0 "\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | sourcetype_count__(?<scanned_sourcetypes> 
+                [ .\w:-]+)=(?<scanned_sourcetype_counts>\d+)" 
+            | eval scanned_sourcetypes=mvzip( scanned_sourcetypes, scanned_sourcetype_counts, "=" ) 
+            | eval referenced_sourcetypes=mvjoin( referenced_sourcetypes, printf("%c",10) ) 
+            | eval referenced_sourcetype_macros=mvjoin( referenced_sourcetype_macros, printf("%c",10) ) 
+            | eval scanned_sourcetypes=mvjoin( scanned_sourcetypes, printf("%c",10) ) 
+            | fields - sourcetype_work sourcetype_positive_work sourcetype_negative_group_work sourcetype_negative_group sourcetype_negative_group_macro sourcetype_negative_not sourcetype_negative_not_macro sourcetype_negative_ne sourcetype_negative_ne_macro sourcetype_negative_in_work sourcetype_negative_in sourcetype_negative_in_macro sourcetype_positive_eq sourcetype_positive_eq_macro sourcetype_positive_in_work sourcetype_positive_in sourcetype_positive_in_macro scanned_sourcetype_counts 
+            | streamstats count as object_macro_event_id 
+            | eval object_macro_work=if( isnull(referenced_index_macros) OR len(trim(referenced_index_macros))=0, "__DSI_NO_OBJECT_MACRO__", referenced_index_macros ) 
+            | eval object_macro_work=split( object_macro_work, printf("%c",10) ) 
+            | mvexpand object_macro_work 
+            | join type=left object_macro_work 
+                [| rest /servicesNS/-/-/admin/macros splunk_server=* count=0 
+                | rename title as object_macro_work 
+                | eval object_macro_definition=trim(definition) 
+                | eval object_macro_definition_valid=case( match( "referenced_index_macros", "(^ 
+                | _)index_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), match( "referenced_index_macros", "(^ 
+                | _)sourcetype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "referenced_index_macros", "(^ 
+                | _)eventtype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "referenced_index_macros", "(^ 
+                | _)datamodel_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), true(), 0 ) 
+                | where object_macro_definition_valid=1 
+                | eval object_macro_definition=replace( object_macro_definition, "(?i)\s+OR\s+", "," ) 
+                | eval object_macro_definition=replace( object_macro_definition, "\s*,\s*", "," ) 
+                | eval object_macro_definition=split( object_macro_definition, "," ) 
+                | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+                | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+                | eval object_macro_definition=mvdedup( mvsort( object_macro_definition ) ) 
+                | fields object_macro_work object_macro_definition ] 
+            | eval object_macro_definition=split( object_macro_definition, printf("%c",10) ) 
+            | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+            | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+            | eval object_macro_reference=if( object_macro_work="__DSI_NO_OBJECT_MACRO__", null(), object_macro_work ) 
+            | eval object_macro_definition=mvappend( referenced_index_macros_def, object_macro_definition ) 
+            | eventstats values(object_macro_reference) as object_macro_references values(object_macro_definition) as object_macro_definitions by object_macro_event_id 
+            | dedup object_macro_event_id 
+            | eval referenced_index_macros=mvdedup( mvsort( object_macro_references ) ) 
+            | eval referenced_index_macros_def=mvdedup( mvsort( object_macro_definitions ) ) 
+            | eval referenced_index_macros=mvjoin( referenced_index_macros, printf("%c",10) ) 
+            | eval referenced_index_macros_def=mvjoin( referenced_index_macros_def, printf("%c",10) ) 
+            | fields - object_macro_event_id object_macro_work object_macro_reference object_macro_references object_macro_definition object_macro_definitions 
+            | streamstats count as object_macro_event_id 
+            | eval object_macro_work=if( isnull(referenced_sourcetype_macros) OR len(trim(referenced_sourcetype_macros))=0, "__DSI_NO_OBJECT_MACRO__", referenced_sourcetype_macros ) 
+            | eval object_macro_work=split( object_macro_work, printf("%c",10) ) 
+            | mvexpand object_macro_work 
+            | join type=left object_macro_work 
+                [| rest /servicesNS/-/-/admin/macros splunk_server=* count=0 
+                | rename title as object_macro_work 
+                | eval object_macro_definition=trim(definition) 
+                | eval object_macro_definition_valid=case( match( "referenced_sourcetype_macros", "(^ 
+                | _)index_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), match( "referenced_sourcetype_macros", "(^ 
+                | _)sourcetype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "referenced_sourcetype_macros", "(^ 
+                | _)eventtype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "referenced_sourcetype_macros", "(^ 
+                | _)datamodel_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), true(), 0 ) 
+                | where object_macro_definition_valid=1 
+                | eval object_macro_definition=replace( object_macro_definition, "(?i)\s+OR\s+", "," ) 
+                | eval object_macro_definition=replace( object_macro_definition, "\s*,\s*", "," ) 
+                | eval object_macro_definition=split( object_macro_definition, "," ) 
+                | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+                | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+                | eval object_macro_definition=mvdedup( mvsort( object_macro_definition ) ) 
+                | fields object_macro_work object_macro_definition ] 
+            | eval object_macro_definition=split( object_macro_definition, printf("%c",10) ) 
+            | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+            | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+            | eval object_macro_reference=if( object_macro_work="__DSI_NO_OBJECT_MACRO__", null(), object_macro_work ) 
+            | eval object_macro_definition=mvappend( referenced_sourcetype_macros_def, object_macro_definition ) 
+            | eventstats values(object_macro_reference) as object_macro_references values(object_macro_definition) as object_macro_definitions by object_macro_event_id 
+            | dedup object_macro_event_id 
+            | eval referenced_sourcetype_macros=mvdedup( mvsort( object_macro_references ) ) 
+            | eval referenced_sourcetype_macros_def=mvdedup( mvsort( object_macro_definitions ) ) 
+            | eval referenced_sourcetype_macros=mvjoin( referenced_sourcetype_macros, printf("%c",10) ) 
+            | eval referenced_sourcetype_macros_def=mvjoin( referenced_sourcetype_macros_def, printf("%c",10) ) 
+            | fields - object_macro_event_id object_macro_work object_macro_reference object_macro_references object_macro_definition object_macro_definitions 
+            | streamstats count as object_macro_event_id 
+            | eval object_macro_work=if( isnull(excluded_index_macros) OR len(trim(excluded_index_macros))=0, "__DSI_NO_OBJECT_MACRO__", excluded_index_macros ) 
+            | eval object_macro_work=split( object_macro_work, printf("%c",10) ) 
+            | mvexpand object_macro_work 
+            | join type=left object_macro_work 
+                [| rest /servicesNS/-/-/admin/macros splunk_server=* count=0 
+                | rename title as object_macro_work 
+                | eval object_macro_definition=trim(definition) 
+                | eval object_macro_definition_valid=case( match( "excluded_index_macros", "(^ 
+                | _)index_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), match( "excluded_index_macros", "(^ 
+                | _)sourcetype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "excluded_index_macros", "(^ 
+                | _)eventtype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "excluded_index_macros", "(^ 
+                | _)datamodel_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), true(), 0 ) 
+                | where object_macro_definition_valid=1 
+                | eval object_macro_definition=replace( object_macro_definition, "(?i)\s+OR\s+", "," ) 
+                | eval object_macro_definition=replace( object_macro_definition, "\s*,\s*", "," ) 
+                | eval object_macro_definition=split( object_macro_definition, "," ) 
+                | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+                | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+                | eval object_macro_definition=mvdedup( mvsort( object_macro_definition ) ) 
+                | fields object_macro_work object_macro_definition ] 
+            | eval object_macro_definition=split( object_macro_definition, printf("%c",10) ) 
+            | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+            | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+            | eval object_macro_reference=if( object_macro_work="__DSI_NO_OBJECT_MACRO__", null(), object_macro_work ) 
+            | eval object_macro_definition=mvappend( excluded_index_macros_def, object_macro_definition ) 
+            | eventstats values(object_macro_reference) as object_macro_references values(object_macro_definition) as object_macro_definitions by object_macro_event_id 
+            | dedup object_macro_event_id 
+            | eval excluded_index_macros=mvdedup( mvsort( object_macro_references ) ) 
+            | eval excluded_index_macros_def=mvdedup( mvsort( object_macro_definitions ) ) 
+            | eval excluded_index_macros=mvjoin( excluded_index_macros, printf("%c",10) ) 
+            | eval excluded_index_macros_def=mvjoin( excluded_index_macros_def, printf("%c",10) ) 
+            | fields - object_macro_event_id object_macro_work object_macro_reference object_macro_references object_macro_definition object_macro_definitions 
+            | streamstats count as object_macro_event_id 
+            | eval object_macro_work=if( isnull(excluded_sourcetype_macros) OR len(trim(excluded_sourcetype_macros))=0, "__DSI_NO_OBJECT_MACRO__", excluded_sourcetype_macros ) 
+            | eval object_macro_work=split( object_macro_work, printf("%c",10) ) 
+            | mvexpand object_macro_work 
+            | join type=left object_macro_work 
+                [| rest /servicesNS/-/-/admin/macros splunk_server=* count=0 
+                | rename title as object_macro_work 
+                | eval object_macro_definition=trim(definition) 
+                | eval object_macro_definition_valid=case( match( "excluded_sourcetype_macros", "(^ 
+                | _)index_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), match( "excluded_sourcetype_macros", "(^ 
+                | _)sourcetype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "excluded_sourcetype_macros", "(^ 
+                | _)eventtype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "excluded_sourcetype_macros", "(^ 
+                | _)datamodel_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), true(), 0 ) 
+                | where object_macro_definition_valid=1 
+                | eval object_macro_definition=replace( object_macro_definition, "(?i)\s+OR\s+", "," ) 
+                | eval object_macro_definition=replace( object_macro_definition, "\s*,\s*", "," ) 
+                | eval object_macro_definition=split( object_macro_definition, "," ) 
+                | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+                | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+                | eval object_macro_definition=mvdedup( mvsort( object_macro_definition ) ) 
+                | fields object_macro_work object_macro_definition ] 
+            | eval object_macro_definition=split( object_macro_definition, printf("%c",10) ) 
+            | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+            | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+            | eval object_macro_reference=if( object_macro_work="__DSI_NO_OBJECT_MACRO__", null(), object_macro_work ) 
+            | eval object_macro_definition=mvappend( excluded_sourcetype_macros_def, object_macro_definition ) 
+            | eventstats values(object_macro_reference) as object_macro_references values(object_macro_definition) as object_macro_definitions by object_macro_event_id 
+            | dedup object_macro_event_id 
+            | eval excluded_sourcetype_macros=mvdedup( mvsort( object_macro_references ) ) 
+            | eval excluded_sourcetype_macros_def=mvdedup( mvsort( object_macro_definitions ) ) 
+            | eval excluded_sourcetype_macros=mvjoin( excluded_sourcetype_macros, printf("%c",10) ) 
+            | eval excluded_sourcetype_macros_def=mvjoin( excluded_sourcetype_macros_def, printf("%c",10) ) 
+            | fields - object_macro_event_id object_macro_work object_macro_reference object_macro_references object_macro_definition object_macro_definitions 
+            | eval dsi_expand_reference_work=mvappend( split(referenced_indexes, printf("%c",10)), split(referenced_index_macros_def, printf("%c",10)) ) 
+            | eval dsi_expand_reference_work=mvfilter( len(dsi_expand_reference_work)>0 ) 
+            | eval referenced_indexes=coalesce( mvjoin( mvdedup( mvsort( dsi_expand_reference_work ) ), printf("%c",10) ), "" ) 
+            | fields - dsi_expand_reference_work 
+            | eval dsi_expand_reference_work=mvappend( split(referenced_sourcetypes, printf("%c",10)), split(referenced_sourcetype_macros_def, printf("%c",10)) ) 
+            | eval dsi_expand_reference_work=mvfilter( len(dsi_expand_reference_work)>0 ) 
+            | eval referenced_sourcetypes=coalesce( mvjoin( mvdedup( mvsort( dsi_expand_reference_work ) ), printf("%c",10) ), "" ) 
+            | fields - dsi_expand_reference_work 
+            | eval dsi_expand_reference_work=mvappend( split(excluded_indexes, printf("%c",10)), split(excluded_index_macros_def, printf("%c",10)) ) 
+            | eval dsi_expand_reference_work=mvfilter( len(dsi_expand_reference_work)>0 ) 
+            | eval excluded_indexes=coalesce( mvjoin( mvdedup( mvsort( dsi_expand_reference_work ) ), printf("%c",10) ), "" ) 
+            | fields - dsi_expand_reference_work 
+            | eval dsi_expand_reference_work=mvappend( split(excluded_sourcetypes, printf("%c",10)), split(excluded_sourcetype_macros_def, printf("%c",10)) ) 
+            | eval dsi_expand_reference_work=mvfilter( len(dsi_expand_reference_work)>0 ) 
+            | eval excluded_sourcetypes=coalesce( mvjoin( mvdedup( mvsort( dsi_expand_reference_work ) ), printf("%c",10) ), "" ) 
+            | fields - dsi_expand_reference_work 
+            | eval referenced_indexes=split( referenced_indexes, printf("%c",10) ) 
+            | eval referenced_sourcetypes=split( referenced_sourcetypes, printf("%c",10) ) 
+            | eval excluded_indexes=split( excluded_indexes, printf("%c",10) ) 
+            | eval excluded_sourcetypes=split( excluded_sourcetypes, printf("%c",10) ) 
+            | eventstats values(referenced_indexes) as dsi_referenced_indexes_by_datamodel values(referenced_sourcetypes) as dsi_referenced_sourcetypes_by_datamodel values(excluded_indexes) as dsi_excluded_indexes_by_datamodel values(excluded_sourcetypes) as dsi_excluded_sourcetypes_by_datamodel by dsi_datamodel_event_id 
+            | dedup dsi_datamodel_event_id 
+            | eval referenced_indexes_by_datamodel=mvjoin( mvdedup( mvsort( mvfilter( len(dsi_referenced_indexes_by_datamodel)>0 ) ) ), printf("%c",10) ) 
+            | eval referenced_sourcetypes_by_datamodel=mvjoin( mvdedup( mvsort( mvfilter( len(dsi_referenced_sourcetypes_by_datamodel)>0 ) ) ), printf("%c",10) ) 
+            | eval excluded_indexes_by_datamodel=mvjoin( mvdedup( mvsort( mvfilter( len(dsi_excluded_indexes_by_datamodel)>0 ) ) ), printf("%c",10) ) 
+            | eval excluded_sourcetypes_by_datamodel=mvjoin( mvdedup( mvsort( mvfilter( len(dsi_excluded_sourcetypes_by_datamodel)>0 ) ) ), printf("%c",10) ) 
+            | rename referenced_indexes_org as referenced_indexes referenced_index_macros_org as referenced_index_macros referenced_index_macros_def_org as referenced_index_macros_def excluded_indexes_org as excluded_indexes excluded_index_macros_org as excluded_index_macros excluded_index_macros_def_org as excluded_index_macros_def referenced_sourcetypes_org as referenced_sourcetypes referenced_sourcetype_macros_org as referenced_sourcetype_macros referenced_sourcetype_macros_def_org as referenced_sourcetype_macros_def excluded_sourcetypes_org as excluded_sourcetypes excluded_sourcetype_macros_org as excluded_sourcetype_macros excluded_sourcetype_macros_def_org as excluded_sourcetype_macros_def scanned_sourcetypes_org as scanned_sourcetypes 
+            | fields - dsi_datamodel_event_id dsi_datamodel_work dsi_datamodel_spl dsi_datamodel_base_search dsi_datamodel_constraint_search dsi_referenced_indexes_by_datamodel dsi_referenced_sourcetypes_by_datamodel dsi_excluded_indexes_by_datamodel dsi_excluded_sourcetypes_by_datamodel 
+            | eval dsi_expand_reference_work=mvappend( split(referenced_indexes, printf("%c",10)), split(referenced_indexes_by_datamodel, printf("%c",10)) ) 
+            | eval dsi_expand_reference_work=mvfilter( len(dsi_expand_reference_work)>0 ) 
+            | eval referenced_indexes=coalesce( mvjoin( mvdedup( mvsort( dsi_expand_reference_work ) ), printf("%c",10) ), "" ) 
+            | fields - dsi_expand_reference_work 
+            | eval dsi_expand_reference_work=mvappend( split(excluded_indexes, printf("%c",10)), split(excluded_indexes_by_datamodel, printf("%c",10)) ) 
+            | eval dsi_expand_reference_work=mvfilter( len(dsi_expand_reference_work)>0 ) 
+            | eval excluded_indexes=coalesce( mvjoin( mvdedup( mvsort( dsi_expand_reference_work ) ), printf("%c",10) ), "" ) 
+            | fields - dsi_expand_reference_work 
+            | eval dsi_expand_reference_work=mvappend( split(referenced_sourcetypes, printf("%c",10)), split(referenced_sourcetypes_by_datamodel, printf("%c",10)) ) 
+            | eval dsi_expand_reference_work=mvfilter( len(dsi_expand_reference_work)>0 ) 
+            | eval referenced_sourcetypes=coalesce( mvjoin( mvdedup( mvsort( dsi_expand_reference_work ) ), printf("%c",10) ), "" ) 
+            | fields - dsi_expand_reference_work 
+            | eval dsi_expand_reference_work=mvappend( split(excluded_sourcetypes, printf("%c",10)), split(excluded_sourcetypes_by_datamodel, printf("%c",10)) ) 
+            | eval dsi_expand_reference_work=mvfilter( len(dsi_expand_reference_work)>0 ) 
+            | eval excluded_sourcetypes=coalesce( mvjoin( mvdedup( mvsort( dsi_expand_reference_work ) ), printf("%c",10) ), "" ) 
+            | fields - dsi_expand_reference_work 
+            | streamstats count as dsi_macro_event_id 
+            | rename referenced_indexes as referenced_indexes_org referenced_index_macros as referenced_index_macros_org referenced_index_macros_def as referenced_index_macros_def_org excluded_indexes as excluded_indexes_org excluded_index_macros as excluded_index_macros_org excluded_index_macros_def as excluded_index_macros_def_org referenced_sourcetypes as referenced_sourcetypes_org referenced_sourcetype_macros as referenced_sourcetype_macros_org referenced_sourcetype_macros_def as referenced_sourcetype_macros_def_org excluded_sourcetypes as excluded_sourcetypes_org excluded_sourcetype_macros as excluded_sourcetype_macros_org excluded_sourcetype_macros_def as excluded_sourcetype_macros_def_org scanned_sourcetypes as scanned_sourcetypes_org 
+            | eval dsi_macro_work=if( isnull(referenced_macros) OR len(trim(referenced_macros))=0, "__DSI_NO_MACRO__", referenced_macros ) 
+            | eval dsi_macro_work=split( dsi_macro_work, printf("%c",10) ) 
+            | mvexpand dsi_macro_work 
+            | join type=left dsi_macro_work 
+                [| rest /servicesNS/-/-/admin/macros splunk_server=* count=0 
+                | rename title as dsi_macro_work definition as dsi_macro_spl 
+                | stats last(dsi_macro_spl) as dsi_macro_spl by dsi_macro_work ] 
+            | eval index_work=dsi_macro_spl 
+            | eval index_work=replace( index_work, "\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \x60{3} 
+                [ \s\S]*?\x60{3}", " " ) 
+            | eval index_work=replace( index_work, "\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | /\* 
+                [ \s\S]*?\*/", " " ) 
+            | eval index_work=replace( index_work, "\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | // 
+                [ ^\r\n]*", " " ) 
+            | eval index_work=replace( index_work, "(?i)(?:^ 
+            | \ 
+            | )\s*eval\b(?: 
+                [ ^ 
+                | \"] 
+            | \" 
+                [ ^\"]*\")*", " " ) 
+            | eval index_positive_work=index_work 
+            | eval index_positive_work=replace( index_positive_work, "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bNOT\s*\( 
+                [ ^()]*\)", " " ) 
+            | eval index_positive_work=replace( index_positive_work, "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | (?:\bNOT\s+index\s+IN 
+            | \bindex\s+NOT\s+IN)\s*\( 
+                [ ^)]*\)", " " ) 
+            | eval index_positive_work=replace( index_positive_work, "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bNOT\s+index\s*=\s*(?:\" 
+                [ ^\"]*\" 
+            | \x60 
+                [ ^\x60]*\x60 
+            | 
+                [ A-Za-z0-9_.*:\-]+)", " " ) 
+            | eval index_positive_work=replace( index_positive_work, "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bindex\s*!=\s*(?:\" 
+                [ ^\"]*\" 
+            | \x60 
+                [ ^\x60]*\x60 
+            | 
+                [ A-Za-z0-9_.*:\-]+)", " " ) 
+            | rex field=index_positive_work max_match=0 "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bindex\s*=\s*\"?(?<index_positive_eq> 
+                [ A-Za-z0-9_.*:\-]+)\"?" 
+            | rex field=index_positive_work max_match=0 "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bindex\s*=\s*\x60(?<index_positive_eq_macro> 
+                [ A-Za-z0-9_-]+)(?:\( 
+                [ ^\x60]*\))?\x60" 
+            | rex field=index_positive_work max_match=0 "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bindex\s+IN\s*\((?<index_positive_in_work> 
+                [ ^)]*)\)" 
+            | eval index_positive_in_work=mvjoin( index_positive_in_work, "," ) 
+            | rex field=index_positive_in_work max_match=0 "(?:^ 
+            | ,)\s*\"?(?<index_positive_in> 
+                [ A-Za-z0-9_.*:\-]+)\"?\s*(?=, 
+            | $)" 
+            | rex field=index_positive_in_work max_match=0 "(?:^ 
+            | ,)\s*\x60(?<index_positive_in_macro> 
+                [ A-Za-z0-9_-]+)(?:\( 
+                [ ^\x60]*\))?\x60\s*(?=, 
+            | $)" 
+            | rex field=index_positive_work max_match=0 "\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \ 
+            | \s*(?-i:from)\s+\"?(?!(?i:datamodel):)(?<index_positive_from> 
+                [ A-Za-z0-9_.*:\-]+)\"?" 
+            | rex field=index_positive_work max_match=0 "\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \ 
+            | \s*(?-i:from)\s+\x60(?<index_positive_from_macro> 
+                [ A-Za-z0-9_-]+)(?:\( 
+                [ ^\x60]*\))?\x60" 
+            | eval referenced_indexes=mvdedup( mvsort( mvappend( index_positive_eq, index_positive_in, index_positive_from ) ) ) 
+            | eval referenced_index_macros=mvdedup( mvsort( mvappend( index_positive_eq_macro, index_positive_in_macro, index_positive_from_macro ) ) ) 
+            | eval referenced_indexes=mvjoin( referenced_indexes, printf("%c",10) ) 
+            | eval referenced_index_macros=mvjoin( referenced_index_macros, printf("%c",10) ) 
+            | fields - index_work index_positive_work index_negative_group_work index_negative_group index_negative_group_macro index_negative_not index_negative_not_macro index_negative_ne index_negative_ne_macro index_negative_in_work index_negative_in index_negative_in_macro index_positive_eq index_positive_eq_macro index_positive_in_work index_positive_in index_positive_in_macro index_positive_from index_positive_from_macro 
+            | eval sourcetype_work=dsi_macro_spl 
+            | eval sourcetype_work=replace( sourcetype_work, "\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \x60{3} 
+                [ \s\S]*?\x60{3}", " " ) 
+            | eval sourcetype_work=replace( sourcetype_work, "\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | /\* 
+                [ \s\S]*?\*/", " " ) 
+            | eval sourcetype_work=replace( sourcetype_work, "\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | // 
+                [ ^\r\n]*", " " ) 
+            | eval sourcetype_work=replace( sourcetype_work, "(?i)(?:^ 
+            | \ 
+            | )\s*eval\b(?: 
+                [ ^ 
+                | \"] 
+            | \" 
+                [ ^\"]*\")*", " " ) 
+            | eval sourcetype_work=replace( sourcetype_work, "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | (\bsourcetype\s*(?:!= 
+            | =)\s*)CASE\(( 
+                [ A-Za-z0-9_.*:\-]+)\)", "\1\2" ) 
+            | eval sourcetype_positive_work=sourcetype_work 
+            | eval sourcetype_positive_work=replace( sourcetype_positive_work, "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bNOT\s*\( 
+                [ ^()]*\)", " " ) 
+            | eval sourcetype_positive_work=replace( sourcetype_positive_work, "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | (?:\bNOT\s+sourcetype\s+IN 
+            | \bsourcetype\s+NOT\s+IN)\s*\( 
+                [ ^)]*\)", " " ) 
+            | eval sourcetype_positive_work=replace( sourcetype_positive_work, "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bNOT\s+sourcetype\s*=\s*(?:\" 
+                [ ^\"]*\" 
+            | \x60 
+                [ ^\x60]*\x60 
+            | 
+                [ A-Za-z0-9_.*:\-]+)", " " ) 
+            | eval sourcetype_positive_work=replace( sourcetype_positive_work, "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bsourcetype\s*!=\s*(?:\" 
+                [ ^\"]*\" 
+            | \x60 
+                [ ^\x60]*\x60 
+            | 
+                [ A-Za-z0-9_.*:\-]+)", " " ) 
+            | rex field=sourcetype_positive_work max_match=0 "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bsourcetype\s*=\s*\"?(?<sourcetype_positive_eq> 
+                [ A-Za-z0-9_.*:\-]+)\"?" 
+            | rex field=sourcetype_positive_work max_match=0 "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bsourcetype\s*=\s*\x60(?<sourcetype_positive_eq_macro> 
+                [ A-Za-z0-9_-]+)(?:\( 
+                [ ^\x60]*\))?\x60" 
+            | rex field=sourcetype_positive_work max_match=0 "(?i)\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | \bsourcetype\s+IN\s*\((?<sourcetype_positive_in_work> 
+                [ ^)]*)\)" 
+            | eval sourcetype_positive_in_work=mvjoin( sourcetype_positive_in_work, "," ) 
+            | rex field=sourcetype_positive_in_work max_match=0 "(?:^ 
+            | ,)\s*\"?(?<sourcetype_positive_in> 
+                [ A-Za-z0-9_.*:\-]+)\"?\s*(?=, 
+            | $)" 
+            | rex field=sourcetype_positive_in_work max_match=0 "(?:^ 
+            | ,)\s*\x60(?<sourcetype_positive_in_macro> 
+                [ A-Za-z0-9_-]+)(?:\( 
+                [ ^\x60]*\))?\x60\s*(?=, 
+            | $)" 
+            | eval referenced_sourcetypes=mvdedup( mvsort( mvappend( sourcetype_positive_eq, sourcetype_positive_in ) ) ) 
+            | eval referenced_sourcetype_macros=mvdedup( mvsort( mvappend( sourcetype_positive_eq_macro, sourcetype_positive_in_macro ) ) ) 
+            | rex max_match=0 "\" 
+                [ ^\"]*\"(*SKIP)(*F) 
+            | sourcetype_count__(?<scanned_sourcetypes> 
+                [ .\w:-]+)=(?<scanned_sourcetype_counts>\d+)" 
+            | eval scanned_sourcetypes=mvzip( scanned_sourcetypes, scanned_sourcetype_counts, "=" ) 
+            | eval referenced_sourcetypes=mvjoin( referenced_sourcetypes, printf("%c",10) ) 
+            | eval referenced_sourcetype_macros=mvjoin( referenced_sourcetype_macros, printf("%c",10) ) 
+            | eval scanned_sourcetypes=mvjoin( scanned_sourcetypes, printf("%c",10) ) 
+            | fields - sourcetype_work sourcetype_positive_work sourcetype_negative_group_work sourcetype_negative_group sourcetype_negative_group_macro sourcetype_negative_not sourcetype_negative_not_macro sourcetype_negative_ne sourcetype_negative_ne_macro sourcetype_negative_in_work sourcetype_negative_in sourcetype_negative_in_macro sourcetype_positive_eq sourcetype_positive_eq_macro sourcetype_positive_in_work sourcetype_positive_in sourcetype_positive_in_macro scanned_sourcetype_counts 
+            | streamstats count as object_macro_event_id 
+            | eval object_macro_work=if( isnull(referenced_index_macros) OR len(trim(referenced_index_macros))=0, "__DSI_NO_OBJECT_MACRO__", referenced_index_macros ) 
+            | eval object_macro_work=split( object_macro_work, printf("%c",10) ) 
+            | mvexpand object_macro_work 
+            | join type=left object_macro_work 
+                [| rest /servicesNS/-/-/admin/macros splunk_server=* count=0 
+                | rename title as object_macro_work 
+                | eval object_macro_definition=trim(definition) 
+                | eval object_macro_definition_valid=case( match( "referenced_index_macros", "(^ 
+                | _)index_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), match( "referenced_index_macros", "(^ 
+                | _)sourcetype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "referenced_index_macros", "(^ 
+                | _)eventtype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "referenced_index_macros", "(^ 
+                | _)datamodel_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), true(), 0 ) 
+                | where object_macro_definition_valid=1 
+                | eval object_macro_definition=replace( object_macro_definition, "(?i)\s+OR\s+", "," ) 
+                | eval object_macro_definition=replace( object_macro_definition, "\s*,\s*", "," ) 
+                | eval object_macro_definition=split( object_macro_definition, "," ) 
+                | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+                | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+                | eval object_macro_definition=mvdedup( mvsort( object_macro_definition ) ) 
+                | fields object_macro_work object_macro_definition ] 
+            | eval object_macro_definition=split( object_macro_definition, printf("%c",10) ) 
+            | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+            | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+            | eval object_macro_reference=if( object_macro_work="__DSI_NO_OBJECT_MACRO__", null(), object_macro_work ) 
+            | eval object_macro_definition=mvappend( referenced_index_macros_def, object_macro_definition ) 
+            | eventstats values(object_macro_reference) as object_macro_references values(object_macro_definition) as object_macro_definitions by object_macro_event_id 
+            | dedup object_macro_event_id 
+            | eval referenced_index_macros=mvdedup( mvsort( object_macro_references ) ) 
+            | eval referenced_index_macros_def=mvdedup( mvsort( object_macro_definitions ) ) 
+            | eval referenced_index_macros=mvjoin( referenced_index_macros, printf("%c",10) ) 
+            | eval referenced_index_macros_def=mvjoin( referenced_index_macros_def, printf("%c",10) ) 
+            | fields - object_macro_event_id object_macro_work object_macro_reference object_macro_references object_macro_definition object_macro_definitions 
+            | streamstats count as object_macro_event_id 
+            | eval object_macro_work=if( isnull(referenced_sourcetype_macros) OR len(trim(referenced_sourcetype_macros))=0, "__DSI_NO_OBJECT_MACRO__", referenced_sourcetype_macros ) 
+            | eval object_macro_work=split( object_macro_work, printf("%c",10) ) 
+            | mvexpand object_macro_work 
+            | join type=left object_macro_work 
+                [| rest /servicesNS/-/-/admin/macros splunk_server=* count=0 
+                | rename title as object_macro_work 
+                | eval object_macro_definition=trim(definition) 
+                | eval object_macro_definition_valid=case( match( "referenced_sourcetype_macros", "(^ 
+                | _)index_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), match( "referenced_sourcetype_macros", "(^ 
+                | _)sourcetype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "referenced_sourcetype_macros", "(^ 
+                | _)eventtype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "referenced_sourcetype_macros", "(^ 
+                | _)datamodel_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), true(), 0 ) 
+                | where object_macro_definition_valid=1 
+                | eval object_macro_definition=replace( object_macro_definition, "(?i)\s+OR\s+", "," ) 
+                | eval object_macro_definition=replace( object_macro_definition, "\s*,\s*", "," ) 
+                | eval object_macro_definition=split( object_macro_definition, "," ) 
+                | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+                | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+                | eval object_macro_definition=mvdedup( mvsort( object_macro_definition ) ) 
+                | fields object_macro_work object_macro_definition ] 
+            | eval object_macro_definition=split( object_macro_definition, printf("%c",10) ) 
+            | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+            | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+            | eval object_macro_reference=if( object_macro_work="__DSI_NO_OBJECT_MACRO__", null(), object_macro_work ) 
+            | eval object_macro_definition=mvappend( referenced_sourcetype_macros_def, object_macro_definition ) 
+            | eventstats values(object_macro_reference) as object_macro_references values(object_macro_definition) as object_macro_definitions by object_macro_event_id 
+            | dedup object_macro_event_id 
+            | eval referenced_sourcetype_macros=mvdedup( mvsort( object_macro_references ) ) 
+            | eval referenced_sourcetype_macros_def=mvdedup( mvsort( object_macro_definitions ) ) 
+            | eval referenced_sourcetype_macros=mvjoin( referenced_sourcetype_macros, printf("%c",10) ) 
+            | eval referenced_sourcetype_macros_def=mvjoin( referenced_sourcetype_macros_def, printf("%c",10) ) 
+            | fields - object_macro_event_id object_macro_work object_macro_reference object_macro_references object_macro_definition object_macro_definitions 
+            | streamstats count as object_macro_event_id 
+            | eval object_macro_work=if( isnull(excluded_index_macros) OR len(trim(excluded_index_macros))=0, "__DSI_NO_OBJECT_MACRO__", excluded_index_macros ) 
+            | eval object_macro_work=split( object_macro_work, printf("%c",10) ) 
+            | mvexpand object_macro_work 
+            | join type=left object_macro_work 
+                [| rest /servicesNS/-/-/admin/macros splunk_server=* count=0 
+                | rename title as object_macro_work 
+                | eval object_macro_definition=trim(definition) 
+                | eval object_macro_definition_valid=case( match( "excluded_index_macros", "(^ 
+                | _)index_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), match( "excluded_index_macros", "(^ 
+                | _)sourcetype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "excluded_index_macros", "(^ 
+                | _)eventtype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "excluded_index_macros", "(^ 
+                | _)datamodel_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), true(), 0 ) 
+                | where object_macro_definition_valid=1 
+                | eval object_macro_definition=replace( object_macro_definition, "(?i)\s+OR\s+", "," ) 
+                | eval object_macro_definition=replace( object_macro_definition, "\s*,\s*", "," ) 
+                | eval object_macro_definition=split( object_macro_definition, "," ) 
+                | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+                | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+                | eval object_macro_definition=mvdedup( mvsort( object_macro_definition ) ) 
+                | fields object_macro_work object_macro_definition ] 
+            | eval object_macro_definition=split( object_macro_definition, printf("%c",10) ) 
+            | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+            | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+            | eval object_macro_reference=if( object_macro_work="__DSI_NO_OBJECT_MACRO__", null(), object_macro_work ) 
+            | eval object_macro_definition=mvappend( excluded_index_macros_def, object_macro_definition ) 
+            | eventstats values(object_macro_reference) as object_macro_references values(object_macro_definition) as object_macro_definitions by object_macro_event_id 
+            | dedup object_macro_event_id 
+            | eval excluded_index_macros=mvdedup( mvsort( object_macro_references ) ) 
+            | eval excluded_index_macros_def=mvdedup( mvsort( object_macro_definitions ) ) 
+            | eval excluded_index_macros=mvjoin( excluded_index_macros, printf("%c",10) ) 
+            | eval excluded_index_macros_def=mvjoin( excluded_index_macros_def, printf("%c",10) ) 
+            | fields - object_macro_event_id object_macro_work object_macro_reference object_macro_references object_macro_definition object_macro_definitions 
+            | streamstats count as object_macro_event_id 
+            | eval object_macro_work=if( isnull(excluded_sourcetype_macros) OR len(trim(excluded_sourcetype_macros))=0, "__DSI_NO_OBJECT_MACRO__", excluded_sourcetype_macros ) 
+            | eval object_macro_work=split( object_macro_work, printf("%c",10) ) 
+            | mvexpand object_macro_work 
+            | join type=left object_macro_work 
+                [| rest /servicesNS/-/-/admin/macros splunk_server=* count=0 
+                | rename title as object_macro_work 
+                | eval object_macro_definition=trim(definition) 
+                | eval object_macro_definition_valid=case( match( "excluded_sourcetype_macros", "(^ 
+                | _)index_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), match( "excluded_sourcetype_macros", "(^ 
+                | _)sourcetype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "excluded_sourcetype_macros", "(^ 
+                | _)eventtype_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_.:-]*)*$" ), 1, 0 ), match( "excluded_sourcetype_macros", "(^ 
+                | _)datamodel_macros(?:_ 
+                | $)" ), if( match( object_macro_definition, "^ 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*(?:\s*(?:, 
+                | (?i:OR))\s* 
+                    [ A-Za-z0-9_] 
+                    [ A-Za-z0-9_-]*)*$" ), 1, 0 ), true(), 0 ) 
+                | where object_macro_definition_valid=1 
+                | eval object_macro_definition=replace( object_macro_definition, "(?i)\s+OR\s+", "," ) 
+                | eval object_macro_definition=replace( object_macro_definition, "\s*,\s*", "," ) 
+                | eval object_macro_definition=split( object_macro_definition, "," ) 
+                | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+                | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+                | eval object_macro_definition=mvdedup( mvsort( object_macro_definition ) ) 
+                | fields object_macro_work object_macro_definition ] 
+            | eval object_macro_definition=split( object_macro_definition, printf("%c",10) ) 
+            | eval object_macro_definition=mvmap( object_macro_definition, trim(object_macro_definition) ) 
+            | eval object_macro_definition=mvfilter( len(object_macro_definition)>0 ) 
+            | eval object_macro_reference=if( object_macro_work="__DSI_NO_OBJECT_MACRO__", null(), object_macro_work ) 
+            | eval object_macro_definition=mvappend( excluded_sourcetype_macros_def, object_macro_definition ) 
+            | eventstats values(object_macro_reference) as object_macro_references values(object_macro_definition) as object_macro_definitions by object_macro_event_id 
+            | dedup object_macro_event_id 
+            | eval excluded_sourcetype_macros=mvdedup( mvsort( object_macro_references ) ) 
+            | eval excluded_sourcetype_macros_def=mvdedup( mvsort( object_macro_definitions ) ) 
+            | eval excluded_sourcetype_macros=mvjoin( excluded_sourcetype_macros, printf("%c",10) ) 
+            | eval excluded_sourcetype_macros_def=mvjoin( excluded_sourcetype_macros_def, printf("%c",10) ) 
+            | fields - object_macro_event_id object_macro_work object_macro_reference object_macro_references object_macro_definition object_macro_definitions 
+            | eval dsi_expand_reference_work=mvappend( split(referenced_indexes, printf("%c",10)), split(referenced_index_macros_def, printf("%c",10)) ) 
+            | eval dsi_expand_reference_work=mvfilter( len(dsi_expand_reference_work)>0 ) 
+            | eval referenced_indexes=coalesce( mvjoin( mvdedup( mvsort( dsi_expand_reference_work ) ), printf("%c",10) ), "" ) 
+            | fields - dsi_expand_reference_work 
+            | eval dsi_expand_reference_work=mvappend( split(referenced_sourcetypes, printf("%c",10)), split(referenced_sourcetype_macros_def, printf("%c",10)) ) 
+            | eval dsi_expand_reference_work=mvfilter( len(dsi_expand_reference_work)>0 ) 
+            | eval referenced_sourcetypes=coalesce( mvjoin( mvdedup( mvsort( dsi_expand_reference_work ) ), printf("%c",10) ), "" ) 
+            | fields - dsi_expand_reference_work 
+            | eval dsi_expand_reference_work=mvappend( split(excluded_indexes, printf("%c",10)), split(excluded_index_macros_def, printf("%c",10)) ) 
+            | eval dsi_expand_reference_work=mvfilter( len(dsi_expand_reference_work)>0 ) 
+            | eval excluded_indexes=coalesce( mvjoin( mvdedup( mvsort( dsi_expand_reference_work ) ), printf("%c",10) ), "" ) 
+            | fields - dsi_expand_reference_work 
+            | eval dsi_expand_reference_work=mvappend( split(excluded_sourcetypes, printf("%c",10)), split(excluded_sourcetype_macros_def, printf("%c",10)) ) 
+            | eval dsi_expand_reference_work=mvfilter( len(dsi_expand_reference_work)>0 ) 
+            | eval excluded_sourcetypes=coalesce( mvjoin( mvdedup( mvsort( dsi_expand_reference_work ) ), printf("%c",10) ), "" ) 
+            | fields - dsi_expand_reference_work 
+            | eval referenced_indexes=split( referenced_indexes, printf("%c",10) ) 
+            | eval referenced_sourcetypes=split( referenced_sourcetypes, printf("%c",10) ) 
+            | eval excluded_indexes=split( excluded_indexes, printf("%c",10) ) 
+            | eval excluded_sourcetypes=split( excluded_sourcetypes, printf("%c",10) ) 
+            | eventstats values(referenced_indexes) as dsi_referenced_indexes_by_macro values(referenced_sourcetypes) as dsi_referenced_sourcetypes_by_macro values(excluded_indexes) as dsi_excluded_indexes_by_macro values(excluded_sourcetypes) as dsi_excluded_sourcetypes_by_macro by dsi_macro_event_id 
+            | dedup dsi_macro_event_id 
+            | eval referenced_indexes_by_macro=mvjoin( mvdedup( mvsort( mvfilter( len(dsi_referenced_indexes_by_macro)>0 ) ) ), printf("%c",10) ) 
+            | eval referenced_sourcetypes_by_macro=mvjoin( mvdedup( mvsort( mvfilter( len(dsi_referenced_sourcetypes_by_macro)>0 ) ) ), printf("%c",10) ) 
+            | eval excluded_indexes_by_macro=mvjoin( mvdedup( mvsort( mvfilter( len(dsi_excluded_indexes_by_macro)>0 ) ) ), printf("%c",10) ) 
+            | eval excluded_sourcetypes_by_macro=mvjoin( mvdedup( mvsort( mvfilter( len(dsi_excluded_sourcetypes_by_macro)>0 ) ) ), printf("%c",10) ) 
+            | rename referenced_indexes_org as referenced_indexes referenced_index_macros_org as referenced_index_macros referenced_index_macros_def_org as referenced_index_macros_def excluded_indexes_org as excluded_indexes excluded_index_macros_org as excluded_index_macros excluded_index_macros_def_org as excluded_index_macros_def referenced_sourcetypes_org as referenced_sourcetypes referenced_sourcetype_macros_org as referenced_sourcetype_macros referenced_sourcetype_macros_def_org as referenced_sourcetype_macros_def excluded_sourcetypes_org as excluded_sourcetypes excluded_sourcetype_macros_org as excluded_sourcetype_macros excluded_sourcetype_macros_def_org as excluded_sourcetype_macros_def scanned_sourcetypes_org as scanned_sourcetypes 
+            | fields - dsi_macro_event_id dsi_macro_work dsi_macro_spl dsi_referenced_indexes_by_macro dsi_referenced_sourcetypes_by_macro dsi_excluded_indexes_by_macro dsi_excluded_sourcetypes_by_macro 
+            | eval dsi_expand_reference_work=mvappend( split(referenced_indexes, printf("%c",10)), split(referenced_indexes_by_macro, printf("%c",10)) ) 
+            | eval dsi_expand_reference_work=mvfilter( len(dsi_expand_reference_work)>0 ) 
+            | eval referenced_indexes=coalesce( mvjoin( mvdedup( mvsort( dsi_expand_reference_work ) ), printf("%c",10) ), "" ) 
+            | fields - dsi_expand_reference_work 
+            | eval dsi_expand_reference_work=mvappend( split(excluded_indexes, printf("%c",10)), split(excluded_indexes_by_macro, printf("%c",10)) ) 
+            | eval dsi_expand_reference_work=mvfilter( len(dsi_expand_reference_work)>0 ) 
+            | eval excluded_indexes=coalesce( mvjoin( mvdedup( mvsort( dsi_expand_reference_work ) ), printf("%c",10) ), "" ) 
+            | fields - dsi_expand_reference_work 
+            | eval dsi_expand_reference_work=mvappend( split(referenced_sourcetypes, printf("%c",10)), split(referenced_sourcetypes_by_macro, printf("%c",10)) ) 
+            | eval dsi_expand_reference_work=mvfilter( len(dsi_expand_reference_work)>0 ) 
+            | eval referenced_sourcetypes=coalesce( mvjoin( mvdedup( mvsort( dsi_expand_reference_work ) ), printf("%c",10) ), "" ) 
+            | fields - dsi_expand_reference_work 
+            | eval dsi_expand_reference_work=mvappend( split(excluded_sourcetypes, printf("%c",10)), split(excluded_sourcetypes_by_macro, printf("%c",10)) ) 
+            | eval dsi_expand_reference_work=mvfilter( len(dsi_expand_reference_work)>0 ) 
+            | eval excluded_sourcetypes=coalesce( mvjoin( mvdedup( mvsort( dsi_expand_reference_work ) ), printf("%c",10) ), "" ) 
+            | fields - dsi_expand_reference_work 
+            | stats sum(search_count) as search_count sum(weekday_search_count) as weekday_search_count sum(weekend_search_count) as weekend_search_count sum(sum(total_run_time)) sum(sum(scan_count)) sum(sum(bytes_read)) sum(sum(search_lookback_period)) sum(sum(searched_buckets)) sum(sum(bucketcache_hit)) sum(sum(bucketcache_miss)) by provenance savedsearch_name app command_list first_command search_lookback_category scanned_sourcetypes referenced_indexes referenced_sourcetypes excluded_indexes excluded_sourcetypes 
+            | eval avg_run_time = 'sum(sum(total_run_time))' / search_count 
+            | eval avg_scan_count = 'sum(sum(scan_count))' / search_count 
+            | eval avg_bytes_read = 'sum(sum(bytes_read))' / search_count 
+            | eval avg_search_lookback_period = 'sum(sum(search_lookback_period))' / search_count 
+            | eval avg_searched_buckets = 'sum(sum(searched_buckets))' / search_count 
+            | eval avg_bucketcache_hit = 'sum(sum(bucketcache_hit))' / search_count 
+            | eval avg_bucketcache_miss = 'sum(sum(bucketcache_miss))' / search_count 
+            | fields provenance savedsearch_name app command_list first_command search_lookback_category search_count weekday_search_count weekend_search_count scanned_sourcetypes referenced_indexes referenced_sourcetypes excluded_indexes excluded_sourcetypes avg_run_time avg_scan_count avg_bytes_read avg_search_lookback_period avg_searched_buckets avg_bucketcache_hit avg_bucketcache_miss 
+            | addinfo 
+            | fields - info_search_time info_sid 
+            | eval start_day = relative_time(info_min_time, "@d") 
+            | eval end_day = relative_time(info_max_time, "@d") 
+            | eval total_days = (info_max_time - info_min_time) / 86400 
+            | eval full_days = round((end_day - start_day) / 86400) 
+            | eval start_dow = tonumber(strftime(start_day, "%w")) 
+            | eval end_dow = tonumber(strftime(end_day, "%w")) 
+            | eval full_weeks = floor(full_days / 7) 
+            | eval remaining = full_days % 7 
+            | eval weekends = full_weeks * 2 + if(remaining > ((6 - start_dow + 7) % 7), 1, 0) + if(remaining > ((0 - start_dow + 7) % 7), 1, 0) 
+            | eval start_fraction = (info_min_time - start_day) / 86400 
+            | eval end_fraction = (info_max_time - end_day) / 86400 
+            | eval weekends = weekends - if(start_dow=0 OR start_dow=6, start_fraction, 0) + if(end_dow=0 OR end_dow=6, end_fraction, 0) 
+            | eval weekdays = total_days - weekends 
+            | fields provenance savedsearch_name app command_list first_command search_lookback_category search_count weekday_search_count weekend_search_count scanned_sourcetypes referenced_indexes referenced_sourcetypes excluded_indexes excluded_sourcetypes avg_run_time avg_scan_count avg_bytes_read avg_search_lookback_period avg_searched_buckets avg_bucketcache_hit avg_bucketcache_miss info_min_time info_max_time total_days weekdays weekends
