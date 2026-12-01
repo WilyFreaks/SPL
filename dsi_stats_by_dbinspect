@@ -1,0 +1,3 @@
+| dbinspect index=*
+``` Run this search with the time range set to "All time" ```
+| stats sum(rawSize) sum(sizeOnDiskMB) sum(eventCount) min(startEpoch) max(endEpoch) by index
